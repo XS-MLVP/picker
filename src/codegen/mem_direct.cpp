@@ -2,13 +2,23 @@
 #include "codegen/render_tags.hpp"
 #include "codegen/lib.hpp"
 
-#define MAX_VAR_PERFILE 5000
-
 namespace picker { namespace codegen {
+
+    // Each translation unit includes the full simulator header, so keep the
+    // file size independent of the function size. GCC's expand pass tracks
+    // conflicts between stack slots within a function; batching the records
+    // limits the number of std::string/vector lifetimes it must consider.
+    static constexpr size_t variables_per_file = 5000;
+    static constexpr size_t variables_per_function = 250;
 
     static const std::string variable_info_template =
         "    cpp_variableInfo {{var_hash}} = {\"{{var_name}}\", \"{{var_type}}\", {{var_width}}, {{var_array_size}}, (uint64_t)&(base.{{var_raw_name}}) - (uint64_t)&base, {{var_dimensions}}, {{var_strides}}, {{var_mem_bytes}}, {{var_layout}}, {{var_error}}, {{var_groups}} };\n"
         "    all_vars.push_back({{var_hash}});\n";
+
+    static const std::string scalar_info_template =
+        "    register_scalar_variable(\"{{var_name}}\", \"{{var_type}}\", {{var_width}}, "
+        "(uint64_t)&(base.{{var_raw_name}}) - (uint64_t)&base, sizeof(base.{{var_raw_name}}), "
+        "{{var_layout}}, {{var_error}});\n";
 
     std::string replace_dot(const std::string &varName)
     {
@@ -27,30 +37,46 @@ namespace picker { namespace codegen {
         return out;
     }
 
-    void generate_offset(const std::vector<cpp_variableInfo> &variables, std::vector<std::string> &offset_array,
-                         std::string &offset_funcs, std::string &offset_funcs_define)
+    static void generate_offset(const std::vector<cpp_variableInfo> &variables,
+                                std::vector<std::vector<std::string>> &offset_files,
+                                std::string &offset_funcs, std::string &offset_funcs_define)
     {
         inja::Environment env;
+        const auto scalar_template = env.parse(scalar_info_template);
+        const auto record_template = env.parse(variable_info_template);
         nlohmann::json data;
-        int var_count = 0, file_count = 0;
-        offset_array.push_back("");
 
-        for (auto &var : variables) {
-            // calc hash from name
-            data["var_hash"]       = "hash_" + std::to_string(std::hash<std::string>{}(var.public_name.empty() ? var.name : var.public_name));
+        for (size_t i = 0; i < variables.size(); ++i) {
+            const auto index_in_file = i % variables_per_file;
+            if (index_in_file == 0) offset_files.emplace_back();
+            auto &chunks = offset_files.back();
+            if (index_in_file % variables_per_function == 0) chunks.emplace_back();
+
+            const auto &var = variables[i];
             data["var_raw_name"]   = var.name;
             data["var_name"]       = var.public_name.empty() ? replace_dot(var.name) : var.public_name;
             data["var_type"]       = var.type;
             data["var_width"]      = var.width;
             data["var_layout"] = nlohmann::json(var.layout).dump();
             data["var_error"] = nlohmann::json(var.view_error).dump();
+            bool reuse_storage = false;
+            if (var.native_groups.size() == 1 && var.width > 0) {
+                const auto &group = var.native_groups.front();
+                auto first_member = var.name;
+                for (size_t d = 0; d < var.array_dimensions.size(); ++d) first_member += "[0]";
+                reuse_storage = group.member == first_member && group.width == var.width &&
+                                group.dimensions == var.array_dimensions;
+            }
+            // A scalar with no separate bindings needs only literals and the
+            // native offset/size here. Its layout ID and diagnostic still go
+            // through the same record format as arrays and groups.
+            if (var.array_size == 0 && var.array_dimensions.empty() && (var.native_groups.empty() || reuse_storage)) {
+                chunks.back() += env.render(scalar_template, data);
+                continue;
+            }
+
+            data["var_hash"] = "hash_" + std::to_string(std::hash<std::string>{}(var.public_name.empty() ? var.name : var.public_name));
             std::string groups = "{";
-            auto first_member = var.name;
-            for (size_t d = 0; d < var.array_dimensions.size(); ++d) first_member += "[0]";
-            const bool reuse_storage = var.native_groups.size() == 1 && var.width > 0 &&
-                var.native_groups.front().member == first_member &&
-                var.native_groups.front().width == var.width &&
-                var.native_groups.front().dimensions == var.array_dimensions;
             for (const auto &group : var.native_groups) {
                 if (reuse_storage) break; // Only a type reference is new for ordinary native values.
                 if (groups.size() > 1) groups += ", ";
@@ -79,31 +105,36 @@ namespace picker { namespace codegen {
             data["var_dimensions"] = dimensions + "}";
             data["var_strides"] = strides + "}";
             data["var_mem_bytes"] = "sizeof(" + member + ")";
-            offset_array[file_count] += env.render(variable_info_template, data);
-            if (++var_count >= MAX_VAR_PERFILE) {
-                var_count = 0;
-                file_count++;
-                offset_array.push_back("");
-            }
+            chunks.back() += env.render(record_template, data);
         }
-        for (int i = 0; i < offset_array.size(); i++) {
-            offset_funcs += "    render_variable_info_" + std::to_string(i) + "(base);\n";
-            offset_funcs_define += "void render_variable_info_" + std::to_string(i) + "(BaseType &base);\n";
+        for (size_t i = 0; i < offset_files.size(); ++i) {
+            const auto name = "render_variable_info_" + std::to_string(i);
+            offset_funcs += "    " + name + "(base);\n";
+            offset_funcs_define += "void " + name + "(BaseType &base);\n";
         }
     }
-    
 
-    void write_offset_files(const std::vector<std::string> &offset_array, const std::string &dst_dir)
+    static void write_offset_files(const std::vector<std::vector<std::string>> &offset_files, const std::string &dst_dir)
     {
         // Each file is emitted directly: a two-pass regex/inja expansion made
         // the generated function name impossible to follow from the template.
         // Write into the destination, after recursive_render: the emitted C++
         // contains nested braces such as {{".field", 1, ...}} for struct
         // layouts, which inja would otherwise parse as a template expression.
-        for (size_t i = 0; i < offset_array.size(); ++i) {
+        for (size_t i = 0; i < offset_files.size(); ++i) {
             const auto path = dst_dir + "/gen_addr_sub_" + std::to_string(i) + ".cpp";
-            write_file(path, "#include \"gen_addr.hpp\"\n\nvoid render_variable_info_" + std::to_string(i) +
-                                 "(BaseType &base)\n{\n" + offset_array[i] + "\n    return;\n}\n");
+            std::string source = "#include \"gen_addr.hpp\"\n\n";
+            std::string calls;
+            const auto &chunks = offset_files[i];
+            for (size_t j = 0; j < chunks.size(); ++j) {
+                const auto name = "render_variable_info_chunk_" + std::to_string(j);
+                source += "static void " + name + "(BaseType &base)\n{\n";
+                source += chunks[j];
+                source += "}\n\n";
+                calls += "    " + name + "(base);\n";
+            }
+            source += "void render_variable_info_" + std::to_string(i) + "(BaseType &base)\n{\n" + calls + "}\n";
+            write_file(path, source);
         }
     }
 
@@ -114,7 +145,7 @@ namespace picker { namespace codegen {
         inja::Environment env;
         nlohmann::json data;
         std::string erro_message;
-        std::vector<std::string> offset_array;
+        std::vector<std::vector<std::string>> offset_files;
         std::string offset_funcs, offset_funcs_define; // Calls and declarations for the generated offset functions.
         std::string src_dir = opts.source_dir; // "mem_direct" folder has been added in the upper level
         std::string dst_dir = opts.target_dir;
@@ -124,7 +155,7 @@ namespace picker { namespace codegen {
         std::filesystem::copy(src_dir + "/gen_addr.hpp", dst_dir_tmp + "/gen_addr.hpp", std::filesystem::copy_options::overwrite_existing);
         std::filesystem::copy(src_dir + "/gen_addr.cpp", dst_dir_tmp + "/gen_addr.cpp", std::filesystem::copy_options::overwrite_existing);
         std::filesystem::copy(src_dir + "/Makefile", dst_dir_tmp + "/Makefile", std::filesystem::copy_options::overwrite_existing);
-        generate_offset(variables, offset_array, offset_funcs, offset_funcs_define);
+        generate_offset(variables, offset_files, offset_funcs, offset_funcs_define);
         data[tags::top_module_name] = opts.source_module_name_list[0];
         data[tags::native_type_ids] = nlohmann::json::array();
         for (const auto &[id, type] : types.items()) data[tags::native_type_ids].push_back(nlohmann::json(id).dump());
@@ -137,7 +168,7 @@ namespace picker { namespace codegen {
         data[tags::simulator]       = opts.sim;
         recursive_render(dst_dir_tmp, dst_dir, data, env);
         // After rendering: these files are final C++, not templates.
-        write_offset_files(offset_array, dst_dir);
+        write_offset_files(offset_files, dst_dir);
     }
 
 }}; // namespace picker::codegen

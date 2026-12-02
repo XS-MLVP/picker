@@ -26,6 +26,11 @@
 使用 `--timing` 时，Picker 自动检测模型头的 C++20 协程要求，并使用
 `-std=c++20 -fcoroutines`。
 
+使用 GCC 构建 Verilator 地址生成器时，默认使用 `MEM_DIRECT_PCH=auto`。构建会复用已有的
+预编译头。至少有 3 个目标文件待编译时，如果按 `make -j` 和可用 CPU 数量计算需要分多批
+编译，或预计重复解析的 root 头文件规模很大，就会自动生成预编译头。向 `make` 传入
+`MEM_DIRECT_PCH=0` 可关闭，传入 `MEM_DIRECT_PCH=1` 可强制启用。
+
 <a id="unpacked-array-versions"></a>
 
 ### Unpacked 数组与 Verilator 版本

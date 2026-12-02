@@ -5,6 +5,13 @@
 
 std::vector<cpp_variableInfo> all_vars;
 
+// Keep std::string and std::vector construction out of the generated shards.
+void register_scalar_variable(const char *name, const char *type, int width, uint64_t offset, uint32_t mem_bytes,
+                              const char *layout, const char *view_error)
+{
+    all_vars.push_back({name, type, width, 0, offset, {}, {}, mem_bytes, layout, view_error, {}});
+}
+
 {{__RENDER_VARIABLE_INFO_SUB_DEFINE__}}
 
 namespace {
