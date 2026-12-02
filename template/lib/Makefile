@@ -36,19 +36,22 @@ compile:
 
 ifeq ($(RW_TYPE), MEM_DIRECT)
 ifdef MEM_DIRECT_TARGET_FILE
-	@echo "MEM_DIRECT_TARGET_FILE: ${MEM_DIRECT_TARGET_FILE}"
-# file exsit check with Makefile
-ifeq ($(wildcard ${MEM_DIRECT_TARGET_FILE}),)
-	@echo -n "[TIME LOG] mem_direct export START: " && date +%s.%3N
-	@rm -rf mem_direct
-	@{{__GENERATOR_PICKER_PATH__}} export ${MEM_DIRECT_TARGET_FILE} \
-		--source_dir {{__GENERATOR_TEMPLATE_PATH__}}/mem_direct --target_dir ./mem_direct \
-		--source_module_name {{__TOP_MODULE_NAME__}} --sim {{__SIMULATOR__}}
-	@echo -n "[TIME LOG] mem_direct export END: " && date +%s.%3N
-endif
+	@test -f "$(MEM_DIRECT_TARGET_FILE)" || { echo "Missing generated model header: $(MEM_DIRECT_TARGET_FILE)" >&2; exit 1; }
+	# The model header can already exist after a failed build. Mark successful
+	# generation separately so the retry can generate missing shards or reuse them.
+	@set -e; \
+		if [ ! -f mem_direct/.generated ] || [ ! -f mem_direct/Makefile ]; then \
+			echo -n "[TIME LOG] mem_direct export START: "; date +%s.%3N; \
+			rm -rf mem_direct; \
+			"{{__GENERATOR_PICKER_PATH__}}" export "$(MEM_DIRECT_TARGET_FILE)" \
+				--source_dir "{{__GENERATOR_TEMPLATE_PATH__}}/mem_direct" --target_dir ./mem_direct \
+				--source_module_name $(PROJECT) --sim $(SIMULATOR); \
+			touch mem_direct/.generated; \
+			echo -n "[TIME LOG] mem_direct export END: "; date +%s.%3N; \
+		fi
 	@echo -n "[TIME LOG] mem_direct gen START: " && date +%s.%3N
-	@cd mem_direct && make -j$(NPROC) TOP_NAME={{__TOP_MODULE_NAME__}}
-	@./mem_direct/export.bin {{__TOP_MODULE_NAME__}}.xscfg
+	@$(MAKE) -C mem_direct -j$(NPROC) TOP_NAME=$(PROJECT)
+	@./mem_direct/export.bin $(PROJECT).xscfg
 	@rm -rf mem_direct_tmp
 	@echo -n "[TIME LOG] mem_direct gen END: " && date +%s.%3N
 endif

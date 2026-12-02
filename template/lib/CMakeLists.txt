@@ -13,6 +13,9 @@ list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 {% if __HAS_ARRAY_BINDINGS__ or __HAS_AGGREGATE_VIEWS__ %}
 include_directories("{{__XSPCOMM_INCLUDE__}}")
 {% endif %}
+# Save the user/toolchain flags before adding Picker's optimization flags for
+# the simulator sources. The address generator has its own compile workload.
+set(PICKER_TOOLCHAIN_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
 # enable coroutines
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED)
@@ -43,6 +46,39 @@ include(verilator)
 include(vcs)
 include(uvs)
 include(gsim)
+
+if(RW_TYPE STREQUAL "MEM_DIRECT" AND (SIMULATOR STREQUAL "verilator" OR SIMULATOR STREQUAL "gsim"))
+	string(TOUPPER "${CMAKE_BUILD_TYPE}" PICKER_BUILD_TYPE)
+	set(PICKER_ADDR_CXX_FLAGS "${PICKER_TOOLCHAIN_CXX_FLAGS} ${CMAKE_CXX_FLAGS_${PICKER_BUILD_TYPE}}")
+	get_directory_property(PICKER_ADDR_LINK_OPTIONS LINK_OPTIONS)
+	string(REPLACE ";" " " PICKER_ADDR_LINK_OPTIONS "${PICKER_ADDR_LINK_OPTIONS}")
+	set(PICKER_ADDR_LINK_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${CMAKE_EXE_LINKER_FLAGS_${PICKER_BUILD_TYPE}} ${PICKER_ADDR_LINK_OPTIONS}")
+	# These are recipe arguments in the generated make include. Preserve Make's
+	# special characters as well as any shell quoting supplied in the flags.
+	foreach(flag_var PICKER_ADDR_CXX_FLAGS PICKER_ADDR_LINK_FLAGS)
+		string(REPLACE "$" "$$" ${flag_var} "${${flag_var}}")
+		string(REPLACE "#" "\\#" ${flag_var} "${${flag_var}}")
+	endforeach()
+	set(PICKER_ADDR_SETTINGS
+		"MEM_DIRECT_CMAKE_CXX := \"${CMAKE_CXX_COMPILER}\" ${CMAKE_CXX_COMPILER_ARG1}\n")
+	string(APPEND PICKER_ADDR_SETTINGS "MEM_DIRECT_BASE_CXXFLAGS := ${PICKER_ADDR_CXX_FLAGS}\n"
+		"MEM_DIRECT_BASE_LDFLAGS := ${PICKER_ADDR_LINK_FLAGS}\n")
+	set(model_target ${ModuleName})
+	if(SIMULATOR STREQUAL "verilator")
+		set(model_target DPI${ModuleName})
+		set(model_libraries "$<TARGET_GENEX_EVAL:${model_target},$<TARGET_PROPERTY:${model_target},INTERFACE_LINK_LIBRARIES>>")
+		# Reuse Verilator's resolved driver dependencies: threading, atomic,
+		# tracing and any -LDFLAGS passed to Verilator all come from this target.
+		string(APPEND PICKER_ADDR_SETTINGS
+			"MEM_DIRECT_MODEL_LDLIBS := $<$<BOOL:${model_libraries}>:\"$<JOIN:${model_libraries},\" \">\">\n")
+	endif()
+	set(model_includes "$<TARGET_GENEX_EVAL:${model_target},$<TARGET_PROPERTY:${model_target},INCLUDE_DIRECTORIES>>")
+	set(model_defines "$<TARGET_GENEX_EVAL:${model_target},$<TARGET_PROPERTY:${model_target},COMPILE_DEFINITIONS>>")
+	string(APPEND PICKER_ADDR_SETTINGS
+		"MEM_DIRECT_INCLUDES := $<$<BOOL:${model_includes}>:-I\"$<JOIN:${model_includes},\" -I\">\">\n"
+		"MEM_DIRECT_MODEL_DEFINES := $<$<BOOL:${model_defines}>:-D\"$<JOIN:${model_defines},\" -D\">\">\n")
+	file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/.mem_direct.mk" CONTENT "${PICKER_ADDR_SETTINGS}")
+endif()
 
 # Add CUSTOM_INCLUDE_FILES as target
 if(NOT "${EXTRA_INC}" STREQUAL "")
