@@ -79,3 +79,5 @@ struct cpp_variableInfo {
 };
 
 extern std::vector<cpp_variableInfo> all_vars;
+void register_scalar_variable(const char *name, const char *type, int width, uint64_t offset, uint32_t mem_bytes,
+                              const char *layout, const char *view_error);

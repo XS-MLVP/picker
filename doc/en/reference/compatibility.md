@@ -26,6 +26,12 @@ Enable waveforms and checkpoints at export time:
 using C++17 for ordinary models. With `--timing`, Picker detects the model header's
 C++20 coroutine requirements and uses `-std=c++20 -fcoroutines`.
 
+Verilator address generators built with GCC use `MEM_DIRECT_PCH=auto` by default.
+The build reuses a cached header. With at least three objects to compile, it
+creates one if the work spans multiple waves at the available `make -j`/CPU
+parallelism or would repeat a large amount of root-header parsing. Pass
+`MEM_DIRECT_PCH=0` to `make` to disable it, or `MEM_DIRECT_PCH=1` to force it.
+
 ### Unpacked arrays and Verilator versions
 
 The **DPI and mem_direct** paths for fixed unpacked arrays are supported with

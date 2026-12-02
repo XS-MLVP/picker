@@ -512,11 +512,36 @@ struct SLayout {
                 database=base/"Layout.xscfg"
                 self.run_command([str(executable),str(database)])
                 config=json.loads(self.run_command([self.picker,"config",str(database),"--section","variables"]).stdout)
+                self.assertIn('register_scalar_variable("scalar",', (output / "gen_addr_sub_0.cpp").read_text())
                 arrays=[v for v in config.values() if v.get("array_dimensions")==[2,3]]
                 self.assertTrue(arrays)
                 self.assertTrue(any(v["array_strides"]==([40,12] if simulator=="verilator" else [12,4]) for v in arrays))
                 self.assertTrue(any(v["mem_bytes"]==(12 if simulator=="verilator" else 4) for v in arrays))
+                self.assertEqual(config["scalar"]["mem_bytes"], 4)
+                self.assertEqual(config["scalar"]["rtl_width"], 32 if simulator == "verilator" else 21)
                 self.assertNotIn("array_size",config["scalar"])
+
+    def test_native_layout_generator_bounds_function_size(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            source = base / "VLayout___024root.h"
+            members = "".join(f"    IData/*31:0*/ signal_{i};\n" for i in range(5251))
+            source.write_text("struct VLayout___024root {\n" + members + "};\n")
+            output = base / "mem_direct"
+            self.run_command([
+                self.picker, "export", str(source), "--sname", "Layout",
+                "--sdir", str(self.root / "template/mem_direct"), "--tdir", str(output),
+                "--sim", "verilator", "--autobuild", "false",
+            ])
+            shards = sorted(output.glob("gen_addr_sub_*.cpp"))
+            self.assertEqual([shard.name for shard in shards], ["gen_addr_sub_0.cpp", "gen_addr_sub_1.cpp"])
+            for shard, expected in zip(shards, (5000, 251)):
+                with self.subTest(shard=shard.name):
+                    bodies = re.findall(r"\(BaseType &base\)\s*\{(.*?)^\}", shard.read_text(),
+                                        re.MULTILINE | re.DOTALL)
+                    counts = [body.count("register_scalar_variable(") for body in bodies]
+                    self.assertEqual(sum(counts), expected)
+                    self.assertLessEqual(max(counts), 250)
 
     def test_array_io(self):
         for access in ("dpi", "mem_direct"):
