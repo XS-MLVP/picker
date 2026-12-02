@@ -24,12 +24,15 @@ Enable waveforms and checkpoints at export time:
 
 `--rw mem_direct` builds an address generator against the generated model header,
 using C++17 for ordinary models. With `--timing`, Picker detects the model header's
-C++20 coroutine requirements and uses `-std=c++20 -fcoroutines`.
+C++20 coroutine requirements. GCC also receives `-fcoroutines`. In a generated
+project, CMake passes its configured C++ compiler, toolchain flags and Verilator's
+model definitions and link dependencies to the address-generator Makefile.
 
-Verilator address generators built with GCC use `MEM_DIRECT_PCH=auto` by default.
-The build reuses a cached header. With at least three objects to compile, it
-creates one if the work spans multiple waves at the available `make -j`/CPU
-parallelism or would repeat a large amount of root-header parsing. Pass
+Verilator address generators built with GCC or Clang use `MEM_DIRECT_PCH=auto` by default.
+The build reuses a cached header. For a cold GCC build, it creates one if at
+least three objects need compilation and the work spans multiple waves at the
+available `make -j`/CPU parallelism or would repeat a large amount of root-header
+parsing. With Clang, it waits until the work reaches a fourth wave. Pass
 `MEM_DIRECT_PCH=0` to `make` to disable it, or `MEM_DIRECT_PCH=1` to force it.
 
 ### Unpacked arrays and Verilator versions

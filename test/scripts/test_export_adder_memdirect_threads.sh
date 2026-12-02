@@ -30,6 +30,10 @@ fi
 TEST_TMP_ROOT="$(mktemp -d)"
 OUTDIR="${TEST_TMP_ROOT}/export"
 trap 'rm -rf "${TEST_TMP_ROOT}"' EXIT
+VFLAGS='--timing;--threads;2'
+CLI_CFLAG='-DPICKER_MEM_DIRECT_CLI_FLAG=1'
+CMAKE_CFLAG='-DPICKER_MEM_DIRECT_CMAKE_FLAG=1'
+LINK_FLAG="-L${TEST_TMP_ROOT}"
 
 blue "[export-adder-memdirect-threads] Using ${VERILATOR_VERSION_OUTPUT}"
 "${PICKER_BIN}" export \
@@ -41,15 +45,37 @@ blue "[export-adder-memdirect-threads] Using ${VERILATOR_VERSION_OUTPUT}"
   --lang cpp \
   --tdir "${OUTDIR}" \
   -w "${OUTDIR}/trace.fst" \
-  -V "--timing;--threads;2"
-
-blue "[export-adder-memdirect-threads] Building generated project"
-make -C "${OUTDIR}" compile NPROC="$(nproc 2>/dev/null || echo 2)"
+  -V "${VFLAGS}" \
+  --cflag "${CLI_CFLAG}"
 
 ROOT_HEADER="${OUTDIR}/build/DPIAdder/VAdder___024root.h"
 CONFIG_DB="${OUTDIR}/Adder.xscfg"
+JOBS="$(nproc 2>/dev/null || echo 2)"
 
+blue "[export-adder-memdirect-threads] Configuring the model before building the address generator"
+SIMULATOR_FLAGS="${VFLAGS}" CFLAGS="${CLI_CFLAG}" COVERAGE=OFF CHECKPOINTS=OFF VPI=OFF \
+  cmake -S "${OUTDIR}" -B "${OUTDIR}/build" -DSIMULATOR=verilator -DPROJECT=Adder -DTRACE=fst \
+    -DRW_TYPE=MEM_DIRECT "-DCMAKE_CXX_FLAGS=${CMAKE_CFLAG}" "-DCMAKE_EXE_LINKER_FLAGS=${LINK_FLAG}"
 test -f "${ROOT_HEADER}"
+test ! -e "${OUTDIR}/mem_direct"
+
+blue "[export-adder-memdirect-threads] Retrying a failed address-generator link"
+if make -C "${OUTDIR}" compile NPROC="${JOBS}" LDLIBS=-lpicker_mem_direct_missing_library > "${TEST_TMP_ROOT}/first.log" 2>&1; then
+  echo 'Expected the address-generator link to fail with a missing library' >&2
+  exit 1
+fi
+test -f "${OUTDIR}/mem_direct/gen_addr.o" || { tail -80 "${TEST_TMP_ROOT}/first.log"; exit 1; }
+test ! -f "${OUTDIR}/mem_direct/export.bin"
+grep -Fq 'picker_mem_direct_missing_library' "${TEST_TMP_ROOT}/first.log"
+make -C "${OUTDIR}" compile NPROC="${JOBS}" | tee "${TEST_TMP_ROOT}/retry.log"
+if grep -Eq 'mem_direct export START| -c gen_addr' "${TEST_TMP_ROOT}/retry.log"; then
+  echo 'Retry should reuse the generated sources and compiled objects' >&2
+  exit 1
+fi
+grep -Fq -- "${CMAKE_CFLAG}" "${OUTDIR}/mem_direct/.compile_flags"
+grep -Fq -- "${CLI_CFLAG}" "${OUTDIR}/mem_direct/.compile_flags"
+grep -F -- '-o export.bin' "${TEST_TMP_ROOT}/retry.log" | grep -Fq -- "${LINK_FLAG}"
+
 test -f "${CONFIG_DB}"
 if grep -Eq 'alignas\(VL_CACHE_LINE_BYTES\).*Adder_top__DOT__cin' "${ROOT_HEADER}"; then
   blue "[export-adder-memdirect-threads] Verifying generated alignas declarations"
