@@ -140,6 +140,39 @@ static void test_dpi_array_accessor_count_is_constant()
     }
 }
 
+static void test_dpi_arguments_do_not_shadow_signals()
+{
+    nlohmann::json data{{"__TOP_MODULE_NAME__", "Top"}}, tree;
+    picker::codegen::gen_sv_param(data, {{"Dut", 1, {{"value", "input", 7, 0}}}}, {}, tree, "",
+                                  "verilator", picker::SignalAccessType::DPI);
+    const auto scalar = data["__DPI_FUNCTION_IMPLEMENT__"].get<std::string>();
+    assert(contains_line(scalar, "function void get_valuexxH;\n    output logic [7:0] value_arg;\n    value_arg=value;"));
+    assert(contains_line(scalar, "function void set_valuexxH;\n    input logic [7:0] value_arg;\n    value=value_arg;"));
+
+    tree.clear();
+    const picker::sv_module_define arrays{"Dut", 1, {
+        {"value", "input", 7, 0, {{3, 2}}},
+        {"index", "input", 7, 0, {{3, 2}}},
+    }};
+    picker::codegen::gen_sv_param(data, {arrays}, {}, tree, "", "verilator", picker::SignalAccessType::DPI);
+    const auto indexed = data["__DPI_FUNCTION_IMPLEMENT__"].get<std::string>();
+    assert(contains_line(indexed, "if (index < 0 || index >= 2) value_arg='x;"));
+    assert(contains_line(indexed, "else value_arg=value[3 - ((index / 1) % 2)];"));
+    assert(contains_line(indexed, "if (index >= 0 && index < 2) value[3 - ((index / 1) % 2)]=value_arg;"));
+    assert(contains_line(indexed, "function void get_indexxxH;\n    input int index_arg;"));
+    assert(contains_line(indexed, "if (index_arg < 0 || index_arg >= 2) value='x;"));
+    assert(contains_line(indexed, "else value=index[3 - ((index_arg / 1) % 2)];"));
+    assert(contains_line(indexed, "if (index_arg >= 0 && index_arg < 2) index[3 - ((index_arg / 1) % 2)]=value;"));
+
+    tree.clear();
+    picker::codegen::gen_sv_param(data, {{"value", 1, {{"clk", "input", -1, 0}}}},
+                                  {{"value.state", "output", 7, 0}}, tree, "", "verilator",
+                                  picker::SignalAccessType::MEM_DIRECT);
+    const auto internal = data["__DPI_FUNCTION_IMPLEMENT__"].get<std::string>();
+    assert(contains_line(internal, "function void get_value_statexxH;\n    output logic [7:0] value_arg;\n    value_arg=value.state;"));
+    assert(!contains_line(internal, "get_clk"));
+}
+
 static void test_array_names_do_not_collide_with_ports()
 {
     nlohmann::json data{{"__TOP_MODULE_NAME__", "Top"}}, tree;
@@ -206,14 +239,14 @@ static void test_struct_member_array_setter()
                       {"left", 2}, {"right", 1}, {"element", element}};
         const J layout{{"kind", "struct"}, {"packed", false}, {"width", 0},
                        {"fields", J::array({{{"name", "words"}, {"type", array}}})}};
-        picker::sv_signal_define pin{"packet", "input", -1, 0};
+        picker::sv_signal_define pin{"index", "input", -1, 0};
         pin.type_layout = std::make_shared<const std::string>(layout.dump());
         J data{{"__TOP_MODULE_NAME__", "Top"}}, tree;
         const auto leaves = picker::codegen::gen_sv_param(data, {{"Dut", 1, {pin}}}, {}, tree, "", "verilator",
                                                          picker::SignalAccessType::DPI);
         assert(leaves.size() == 2 && leaves[0].array_name == leaves[1].array_name);
         const auto functions = data["__DPI_FUNCTION_IMPLEMENT__"].get<std::string>();
-        assert(contains_line(functions, "packet.words[2 - ((index / 1) % 2)]=type(packet.words[2 - ((index / 1) % 2)])'(value);"));
+        assert(contains_line(functions, "index.words[2 - ((index_arg / 1) % 2)]=type(index.words[2 - ((index_arg / 1) % 2)])'(value);"));
         assert(!contains_line(functions, "_picker_array_value"));
         assert(!contains_line(functions, "_picker_index_"));
     }
@@ -229,7 +262,7 @@ static void test_packed_struct_dpi_fragments()
                        {{"name", "tag"}, {"offset", 1}, {"type", byte}},
                        {{"name", "valid"}, {"offset", 0}, {"type", scalar}},
                    })}};
-    picker::sv_signal_define input{"packet", "input", 8, 0};
+    picker::sv_signal_define input{"value", "input", 8, 0};
     input.type_layout = std::make_shared<const std::string>(layout.dump());
     auto output = input;
     output.logic_pin = "result";
@@ -239,25 +272,25 @@ static void test_packed_struct_dpi_fragments()
         const auto pins = picker::codegen::gen_sv_param(
             data, {{"Dut", 1, {input, output}}}, {}, tree, "", "verilator", access);
         assert(pins.size() == 2);
-        assert(pins[0].logic_pin == "packet" && pins[0].aggregate_name == "packet");
-        assert(pins[0].signal_path == "packet" && pins[0].array_name.empty());
+        assert(pins[0].logic_pin == "value" && pins[0].aggregate_name == "value");
+        assert(pins[0].signal_path == "value" && pins[0].array_name.empty());
         assert(pins[1].logic_pin == "result" && pins[1].aggregate_name == "result");
         assert(pins[0].type_layout == input.type_layout && pins[1].type_layout == input.type_layout);
-        assert(tree["packet"]["Layout"] == layout && tree["result"]["Layout"] == layout);
-        assert(data["__WIRE_PIN_DECLARATION__"] == "  logic [8:0] packet;\n  logic [8:0] result;\n");
+        assert(tree["value"]["Layout"] == layout && tree["result"]["Layout"] == layout);
+        assert(data["__WIRE_PIN_DECLARATION__"] == "  logic [8:0] value;\n  logic [8:0] result;\n");
         if (access == picker::SignalAccessType::DPI) {
             assert(data["__DPI_FUNCTION_EXPORT__"] ==
-                "  export \"DPI-C\" function get_packetxxH;\n"
-                "  export \"DPI-C\" function set_packetxxH;\n"
+                "  export \"DPI-C\" function get_valuexxH;\n"
+                "  export \"DPI-C\" function set_valuexxH;\n"
                 "  export \"DPI-C\" function get_resultxxH;\n");
             assert(data["__DPI_FUNCTION_IMPLEMENT__"] ==
-                "  function void get_packetxxH;\n"
-                "    output logic [8:0] value;\n"
-                "    value=packet;\n"
+                "  function void get_valuexxH;\n"
+                "    output logic [8:0] value_arg;\n"
+                "    value_arg=value;\n"
                 "  endfunction\n\n"
-                "  function void set_packetxxH;\n"
-                "    input logic [8:0] value;\n"
-                "    packet=type(packet)'(value);\n"
+                "  function void set_valuexxH;\n"
+                "    input logic [8:0] value_arg;\n"
+                "    value=type(value)'(value_arg);\n"
                 "  endfunction\n\n"
                 "  function void get_resultxxH;\n"
                 "    output logic [8:0] value;\n"
@@ -407,6 +440,7 @@ int main()
 {
     test_unpacked_array_ports();
     test_dpi_array_accessor_count_is_constant();
+    test_dpi_arguments_do_not_shadow_signals();
     test_array_names_do_not_collide_with_ports();
     test_recursive_struct_bindings();
     test_struct_member_array_setter();

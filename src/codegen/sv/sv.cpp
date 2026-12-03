@@ -111,6 +111,9 @@ namespace picker { namespace codegen {
                         data["logic_pin_type"]             = pin[i].logic_pin_type;
                         data["pin_func_name"]              = str_replace_all(temp_pin.logic_pin, ".", "_");
                         data[tags::lib_dpi_func_name_hash] = std::string(lib_random_hash);
+                        const auto value_arg = dpi_argument_name(temp_pin.logic_pin, "value");
+                        data["dpi_value_arg"] = value_arg;
+                        data["dpi_set_rhs"] = value_arg;
                         // Set empty or [hb:lb] for verilog render
                         data["logic_pin_length"] = pin[i].logic_pin_hb == -1 ?
                                                        "" :
@@ -132,6 +135,8 @@ namespace picker { namespace codegen {
                         }
 
                         if (rw_type == SignalAccessType::DPI) {
+                            const auto index_arg = dpi_argument_name(temp_pin.logic_pin, "index");
+                            data["dpi_index_arg"] = index_arg;
                             // One indexed accessor pair per array, regardless of element count.
                             // The flat index follows declaration order (last dimension fastest).
                             int64_t size = 1;
@@ -152,7 +157,7 @@ namespace picker { namespace codegen {
                                 element += "[" + std::to_string(left);
                                 if (length > 1) {
                                     element += std::string(left <= right ? " + " : " - ")
-                                               + "((index / " + std::to_string(strides[d]) + ") % "
+                                               + "((" + index_arg + " / " + std::to_string(strides[d]) + ") % "
                                                + std::to_string(length) + ")";
                                 }
                                 element += "]";
@@ -221,6 +226,7 @@ namespace picker { namespace codegen {
                 data["logic_pin_type"]             = pin[i].logic_pin_type;
                 data["pin_func_name"]              = str_replace_all(pin[i].logic_pin, ".", "_");
                 data[tags::lib_dpi_func_name_hash] = std::string(lib_random_hash);
+                data["dpi_value_arg"]              = dpi_argument_name(pin[i].logic_pin, "value");
 
                 // Set empty or [hb:lb] for verilog render
                 data["logic_pin_length"] = pin[i].logic_pin_hb == -1 ? "" :

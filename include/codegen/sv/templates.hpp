@@ -1,6 +1,18 @@
 #pragma once
 
 #include <string>
+#include <string_view>
+
+namespace picker::codegen::sv {
+
+inline std::string dpi_argument_name(std::string_view signal, std::string name)
+{
+    // A DPI argument can shadow the first identifier of a port or hierarchical reference.
+    if (signal.substr(0, signal.find_first_of(".[")) == name) { name += "_arg"; }
+    return name;
+}
+
+} // namespace picker::codegen::sv
 
 namespace picker::codegen::sv::templates {
 
@@ -20,29 +32,29 @@ inline const std::string dpi_set_export =
 
 inline const std::string dpi_get_impl =
     "  function void get_{{pin_func_name}}xx{{__LIB_DPI_FUNC_NAME_HASH__}};\n"
-    "    output logic {{logic_pin_length}} value;\n"
-    "    value={{logic_pin}};\n"
+    "    output logic {{logic_pin_length}} {{dpi_value_arg}};\n"
+    "    {{dpi_value_arg}}={{logic_pin}};\n"
     "  endfunction\n\n";
 
 inline const std::string dpi_set_impl =
     "  function void set_{{pin_func_name}}xx{{__LIB_DPI_FUNC_NAME_HASH__}};\n"
-    "    input logic {{logic_pin_length}} value;\n"
-    "    {{logic_pin}}=value;\n"
+    "    input logic {{logic_pin_length}} {{dpi_value_arg}};\n"
+    "    {{logic_pin}}={{dpi_set_rhs}};\n"
     "  endfunction\n\n";
 
 inline const std::string dpi_array_get_impl =
     "  function void get_{{pin_func_name}}xx{{__LIB_DPI_FUNC_NAME_HASH__}};\n"
-    "    input int index;\n"
-    "    output logic {{logic_pin_length}} value;\n"
-    "    if (index < 0 || index >= {{array_size}}) value='x;\n"
-    "    else value={{logic_pin}};\n"
+    "    input int {{dpi_index_arg}};\n"
+    "    output logic {{logic_pin_length}} {{dpi_value_arg}};\n"
+    "    if ({{dpi_index_arg}} < 0 || {{dpi_index_arg}} >= {{array_size}}) {{dpi_value_arg}}='x;\n"
+    "    else {{dpi_value_arg}}={{logic_pin}};\n"
     "  endfunction\n\n";
 
 inline const std::string dpi_array_set_impl =
     "  function void set_{{pin_func_name}}xx{{__LIB_DPI_FUNC_NAME_HASH__}};\n"
-    "    input int index;\n"
-    "    input logic {{logic_pin_length}} value;\n"
-    "    if (index >= 0 && index < {{array_size}}) {{logic_pin}}=value;\n"
+    "    input int {{dpi_index_arg}};\n"
+    "    input logic {{logic_pin_length}} {{dpi_value_arg}};\n"
+    "    if ({{dpi_index_arg}} >= 0 && {{dpi_index_arg}} < {{array_size}}) {{logic_pin}}={{dpi_set_rhs}};\n"
     "  endfunction\n\n";
 
 inline const std::string dpi_finish =

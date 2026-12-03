@@ -29,22 +29,25 @@ AggregatePortRender render_aggregate_port(
     rendered.wire += "  " + declaration;
 
     inja::Environment env;
+    const auto value_arg = dpi_argument_name(name, "value");
+    const auto index_arg = dpi_argument_name(name, "index");
     auto dpi = [&](const picker::sv_signal_define &leaf, const std::string &expression,
                    uint64_t size) {
         if (access != SignalAccessType::DPI) return;
         J data{{"pin_func_name", leaf.array_name.empty() ? leaf.logic_pin : leaf.array_name},
                {tags::lib_dpi_func_name_hash, std::string(lib_random_hash)},
                {"logic_pin", expression}, {"array_size", size},
+               {"dpi_value_arg", value_arg}, {"dpi_index_arg", index_arg},
                {"logic_pin_length", leaf.logic_pin_hb == -1 ? "" :
-                   "[" + std::to_string(leaf.logic_pin_hb) + ":0]"}};
+                    "[" + std::to_string(leaf.logic_pin_hb) + ":0]"}};
         rendered.dpi_export += env.render(templates::dpi_get_export, data);
-        auto getter = leaf.array_name.empty() ? templates::dpi_get_impl : templates::dpi_array_get_impl;
-        auto setter = leaf.array_name.empty() ? templates::dpi_set_impl : templates::dpi_array_set_impl;
-        // Preserve the exact elaborated field type, including enums,
-        // signing and two-state conversion, at the SV assignment.
-        setter = str_replace_all(setter, "=value;", "=type({{logic_pin}})'(value);");
+        const auto &getter = leaf.array_name.empty() ? templates::dpi_get_impl : templates::dpi_array_get_impl;
         rendered.dpi_implementation += env.render(getter, data);
         if (leaf.logic_pin_type != "output") {
+            // Preserve the exact elaborated field type, including enums,
+            // signing and two-state conversion, at the SV assignment.
+            data["dpi_set_rhs"] = "type(" + expression + ")'(" + value_arg + ")";
+            const auto &setter = leaf.array_name.empty() ? templates::dpi_set_impl : templates::dpi_array_set_impl;
             rendered.dpi_export += env.render(templates::dpi_set_export, data);
             rendered.dpi_implementation += env.render(setter, data);
         }
@@ -101,7 +104,7 @@ AggregatePortRender render_aggregate_port(
                 const auto [left, right] = dimensions[d];
                 const auto count = std::abs(int64_t(left) - right) + 1;
                 const auto index = std::to_string(left) + (count == 1 ? "" :
-                    std::string(left <= right ? " + " : " - ") + "((index / " +
+                    std::string(left <= right ? " + " : " - ") + "((" + index_arg + " / " +
                     std::to_string(flat_strides[d]) + ") % " + std::to_string(count) + ")");
                 selected = str_replace_all(selected, "@" + std::to_string(d) + "@", index);
             }
