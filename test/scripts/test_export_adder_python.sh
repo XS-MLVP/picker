@@ -8,6 +8,9 @@ require_cmd python3
 
 PICKER_BIN="$(resolve_picker)"
 ROOT_DIR="${ROOT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+PYTHON_TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/picker-export-python.XXXXXX")"
+trap 'rm -rf -- "${PYTHON_TEST_DIR}"' EXIT
+python3 -m venv --without-pip "${PYTHON_TEST_DIR}/venv"
 
 blue "[export-python] Exporting Adder.v to Python project"
 rm -rf "${ROOT_DIR}/picker_out/Adder"
@@ -21,9 +24,26 @@ rm -rf "${ROOT_DIR}/picker_out/Adder"
   --sim verilator
 
 cp "${ROOT_DIR}/example/Adder/example.py" "${ROOT_DIR}/picker_out/Adder/python/"
+cat >> "${ROOT_DIR}/picker_out/Adder/python/example.py" <<'PY'
+
+    import os
+    from pathlib import Path
+    import sys
+
+    record_file = os.environ.get("PICKER_TEST_PYTHON_RECORD")
+    if record_file:
+        Path(record_file).write_text(str(Path(sys.prefix).resolve()))
+PY
 
 blue "[export-python] Building generated project"
-make -C "${ROOT_DIR}/picker_out/Adder" EXAMPLE=ON -j"$(nproc)"
+# Let FindPython3 see the venv while leaving the shell's python3 on PATH.
+VIRTUAL_ENV="${PYTHON_TEST_DIR}/venv" PICKER_TEST_PYTHON_RECORD="${PYTHON_TEST_DIR}/prefix" \
+  make -C "${ROOT_DIR}/picker_out/Adder" EXAMPLE=ON -j"$(nproc)"
+if [[ ! -f "${PYTHON_TEST_DIR}/prefix" ||
+      "$(cat "${PYTHON_TEST_DIR}/prefix")" != "$(cd "${PYTHON_TEST_DIR}/venv" && pwd -P)" ]]; then
+  red "[export-python] Expected the example to run with the Python interpreter selected by CMake"
+  exit 1
+fi
 
 blue "[export-python] Verifying generated signals against xcomm ABI 6"
 (

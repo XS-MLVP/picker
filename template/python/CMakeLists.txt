@@ -66,9 +66,8 @@ include(${SWIG_USE_FILE})
 include_directories(./)
 set(SWIG_OUTFILE_DIR ${CMAKE_CURRENT_BINARY_DIR}/_pyswig)
 
-# Python Initialization
-
-find_package(Python3 REQUIRED COMPONENTS Development.Module)
+# Resolve the extension headers for the same Python that runs the example.
+find_package(Python3 REQUIRED COMPONENTS Interpreter Development.Module)
 include_directories(${Python3_INCLUDE_DIRS})
 
 link_directories({{__XSPCOMM_LIB__}})
@@ -77,4 +76,10 @@ link_directories({{__XSPCOMM_LIB__}})
 include(dut.cmake)
 XSPyTarget(
     RTL_MODULE_NAME ${PROJECT_NAME}
+)
+
+add_custom_target(picker_python_example
+    COMMAND "${Python3_EXECUTABLE}" example.py
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/.."
+    VERBATIM
 )

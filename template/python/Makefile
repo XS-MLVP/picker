@@ -9,7 +9,7 @@ all:
 test: compile
 	@rm *.a 2>/dev/null || true
 	@echo "--------------Compile Success Test Step DUT--------------------"
-	@cd ../ && PYTHONPATH=.:{{__XSPCOMM_PYTHON__}}/.. python3 example.py || \
+	@PYTHONPATH=".:{{__XSPCOMM_PYTHON__}}/.." cmake --build build --config Debug --target picker_python_example || \
 		{ result=$$?; echo "Error: Test failed, plz check whether behavior is correct"; }
 	@rm -rf {{__TOP_MODULE_NAME__}}_run.cdb
 	@echo "--------------------------------------------------------------"
