@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reject release wheels whose Picker executable is not fully static x86-64."""
+"""Require a fully static Picker executable matching the Linux wheel tags."""
 
 import argparse
 import os
@@ -12,9 +12,16 @@ import zipfile
 
 
 EXECUTABLE = "picker/bin/picker"
+ELF_MACHINES = {"x86_64": 62, "aarch64": 183}
+PLATFORM_TAG = re.compile(r"(?:linux|manylinux(?:\d+|_\d+_\d+))_(x86_64|aarch64)")
 
 
 def check_wheel(path: Path) -> None:
+    platforms = path.stem.rsplit("-", 1)[-1].split(".")
+    matches = [PLATFORM_TAG.fullmatch(platform) for platform in platforms]
+    if not all(matches) or len({match[1] for match in matches}) != 1:
+        raise ValueError(f"expected Linux wheel tags for one architecture, found {platforms}")
+    arch = matches[0][1]
     with zipfile.ZipFile(path) as wheel:
         elf_files = []
         for name in wheel.namelist():
@@ -22,8 +29,9 @@ def check_wheel(path: Path) -> None:
                 header = member.read(20)
             if header.startswith(b"\x7fELF"):
                 elf_files.append(name)
-                if len(header) < 20 or header[4:6] != b"\x02\x01" or struct.unpack_from("<H", header, 18)[0] != 62:
-                    raise ValueError(f"{name}: expected a 64-bit little-endian x86-64 ELF")
+                if (len(header) < 20 or header[4:6] != b"\x02\x01"
+                        or struct.unpack_from("<H", header, 18)[0] != ELF_MACHINES[arch]):
+                    raise ValueError(f"{name}: expected a 64-bit little-endian {arch} ELF")
         if elf_files != [EXECUTABLE]:
             raise ValueError(f"expected only {EXECUTABLE} as native payload, found {elf_files}")
         if not (wheel.getinfo(EXECUTABLE).external_attr >> 16) & 0o111:
@@ -39,7 +47,7 @@ def check_wheel(path: Path) -> None:
                 raise ValueError("Picker is dynamically linked; release wheels require a fully static executable")
             if "Version needs section" in versions:
                 raise ValueError("Picker still requires versioned symbols from shared libraries")
-    print(f"{path.name}: fully static x86-64 Picker; no bundled native bindings")
+    print(f"{path.name}: fully static {arch} Picker; no bundled native bindings")
 
 
 def main() -> None:

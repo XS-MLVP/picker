@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 picker_wheel_dir=${PICKER_WHEEL_DIR:-dist}
 xcomm_wheel_dir=${XCOMM_WHEEL_DIR:-dist}
 verify_python=${VERIFY_PYTHON:-python3}
@@ -16,20 +17,22 @@ fi
 
 test_dir=$(mktemp -d /tmp/picker-wheel-test.XXXXXX)
 trap 'rm -rf -- "${test_dir}"' EXIT
+"${verify_python}" -m venv "${test_dir}/venv"
+test_python=${test_dir}/venv/bin/python
 swig_wheel_dir=${SWIG_WHEEL_DIR:-${test_dir}/tools}
 if [[ -z "${SWIG_WHEEL_DIR:-}" ]]; then
-  "${verify_python}" -m pip download --only-binary=:all: --no-deps \
+  "${test_python}" -m pip download --only-binary=:all: --no-deps \
     --dest "${swig_wheel_dir}" "${swig_spec}"
 fi
-"${verify_python}" -m venv "${test_dir}/venv"
-"${test_dir}/venv/bin/python" -m pip install --no-index \
+"${test_python}" -m pip install --no-index \
   --find-links="${picker_wheel_dir}" --find-links="${xcomm_wheel_dir}" --find-links="${swig_wheel_dir}" \
   "${picker_spec}" "${xcomm_spec}" "${swig_spec}"
-"${test_dir}/venv/bin/python" -m pip check
+"${test_python}" -m pip check
 
-export PATH="${test_dir}/venv/bin:${PATH}"
+export VIRTUAL_ENV="${test_dir}/venv"
+export PATH="${VIRTUAL_ENV}/bin:${PATH}"
 cd "${test_dir}"
-"${test_dir}/venv/bin/python" - <<'PY'
+"${test_python}" - <<'PY'
 import os
 from pathlib import Path
 import shutil
@@ -97,3 +100,7 @@ invalid = subprocess.run([picker, "--not-a-picker-option"], capture_output=True)
 assert invalid.returncode != 0, "the Python entry point swallowed the native failure"
 print("installed picker", picker_version, "with xspcomm", xcomm_version)
 PY
+
+if [[ "${VERIFY_PICKER_DUT:-0}" == 1 ]]; then
+  CHECK_PICKER_RUNTIME=1 CHECK_PICKER_DUT=1 python "${script_dir}/../release/check_installed_picker.py"
+fi

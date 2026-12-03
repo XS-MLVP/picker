@@ -41,22 +41,24 @@ bash scripts/build/verify-wheel.sh
 
 wheel 检查需要 `dist/` 中有构建产物，也可通过 `PICKER_WHEEL_DIR` 和 `XCOMM_WHEEL_DIR` 指定目录。脚本在独立环境安装并检查包和接口。
 
+有 Verilator 和匹配的 Python 开发头文件时，可用 `VERIFY_PYTHON=python3.14 VERIFY_PICKER_DUT=1 bash scripts/build/verify-wheel.sh` 在同一个虚拟环境里编译并运行 wheel 生成的 DUT。
+
 发行产物先发布到 GitHub Releases，已验证的 Python wheel 随后发布到 PyPI。文档 CI 的站点和 Wiki 预览可从构建 artifacts 下载，见[文档维护](documentation.md)。
 
 ## Python 分发包与 PyPI 配置
 
 分发包名为 `uc-picker`，命令仍是 `picker`，依赖 `uc-xcomm>=2.0,<3` 和 `swig>=4.2.1,<5`。
-先发布 `uc-xcomm`；Tagged CI 选择同时存在于 GitHub 与 PyPI 的兼容稳定版本。
+先发布 `uc-xcomm`；Tagged CI 选择在 GitHub 已发行、且 PyPI 上有 CPython 3.11–3.14 双架构 wheel 的兼容稳定版本。
 开发 CI 固定对应 xcomm 提交，仅在测试构建中使用满足目标范围的版本号。
 
-发行 wheel 在固定的 manylinux 2.28 x86-64 镜像中使用较新编译器构建，采用通用
-CPU 参数并**完全静态链接**，包括 libc。由 auditwheel 标记为
-`py3-none-manylinux_2_17_x86_64`，同时携带等价的 `manylinux2014_x86_64` 标签。
+每种架构在固定的 manylinux 2.28 镜像中构建一份 wheel，采用通用 CPU 参数并**完全静态链接**，
+包括 libc。x86-64 保留 `py3-none-manylinux_2_17_x86_64` 及等价的 `manylinux2014_x86_64`，
+ARM64 使用 `py3-none-manylinux_2_28_aarch64`，与配套 xcomm 的最低基线一致。
 
-PR CI 与 Tagged CI 复用同一工作流，将同一份 wheel 分别安装到 GLIBC 2.17、2.28
-容器中的 Python 3.11、3.12，检查 CLI 行为和安装的模板。正式发行还会安装选定的
-xcomm、SWIG 已发布 wheel，导入 runtime，将 RTL 解析为 UVM 包，并导出 Python
-DUT。Tagged CI 还会验证安装后的 `uc-xcomm` 和 SWIG 依赖链。
+PR CI 与 Tagged CI 复用同一工作流，用 Python 3.11–3.14 检查 CLI 和模板（x86-64 测试
+GLIBC 2.17、2.28，ARM64 测试 2.28）。正式发行还会安装选定的 xcomm、SWIG wheel，
+导入运行库、从 RTL 生成 UVM 包并导出 Python DUT；再在两种架构的 Ubuntu 26.04 上用
+系统 Python 编译并运行 Verilator 加法器。
 
 `uc-xcomm` wheel 按 Python 小版本选择，原始 CMake 构建可编译 xcomm 绑定。
 正式原生发行关闭所带 runtime 的 `XSPCOMM_NATIVE`。

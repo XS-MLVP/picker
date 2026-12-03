@@ -177,6 +177,11 @@ jobs:
         run: |
           make -C test all
 
+      - uses: actions/setup-python@v5
+        if: matrix.full_test
+        with:
+          python-version: '3.14'
+
       - name: Build Python wheels
         if: matrix.full_test
         env:
@@ -189,6 +194,8 @@ jobs:
 
       - name: Install wheels in a clean environment
         if: matrix.full_test
+        env:
+          VERIFY_PICKER_DUT: '1'
         run: bash scripts/build/verify-wheel.sh
 
       - name: Upload Python wheels

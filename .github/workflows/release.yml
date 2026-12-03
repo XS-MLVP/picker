@@ -61,12 +61,16 @@ jobs:
           assert re.fullmatch(r"[0-9a-f]{40}", sha)
           assert re.fullmatch(r"v\d+\.\d+\.\d+", xcomm)
           assets = {path.name for path in Path(".").iterdir() if path.is_file()}
-          wheels = [name for name in assets if name.endswith(".whl")]
+          wheels = {name for name in assets if name.endswith(".whl")}
           appimages = [name for name in assets if name.endswith(".AppImage")]
           archives = [name for name in assets if name.endswith(".tar.gz")]
-          assert len(wheels) == 1 and len(appimages) == 2 and len(archives) == 2
-          assert assets == set(wheels + appimages + archives + ["RELEASE-MANIFEST.json", "SHA256SUMS"])
-          assert wheels[0].startswith(f"uc_picker-{tag[1:]}-")
+          # Bundles from before ARM wheel support can still be republished.
+          wheel_architectures = manifest.get("wheel_architectures", ["x86_64"])
+          assert wheel_architectures in (["x86_64"], ["x86_64", "aarch64"])
+          platforms = {"x86_64": "manylinux2014_x86_64.manylinux_2_17_x86_64",
+                       "aarch64": "manylinux_2_28_aarch64"}
+          assert wheels == {f"uc_picker-{tag[1:]}-py3-none-{platforms[arch]}.whl" for arch in wheel_architectures}
+          assert assets == wheels | set(appimages + archives + ["RELEASE-MANIFEST.json", "SHA256SUMS"])
           assert set(appimages) == {f"picker-{tag}-linux-{arch}.AppImage" for arch in ("x86_64", "aarch64")}
           assert set(archives) == {f"picker-{tag}-linux-{arch}.tar.gz" for arch in ("x86_64", "aarch64")}
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
@@ -110,7 +114,7 @@ jobs:
           run-id: ${{ inputs.run_id }}
           github-token: ${{ github.token }}
           path: verified-assets
-      - name: Select the verified Python distribution
+      - name: Select the verified Python distributions
         run: |
           (cd verified-assets && sha256sum --check SHA256SUMS)
           mkdir dist

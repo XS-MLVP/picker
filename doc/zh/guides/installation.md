@@ -68,9 +68,14 @@ python -m pip check
 picker --version
 ```
 
-pip 自动安装 `uc-xcomm` 和 SWIG。官方 Picker wheel 面向 GLIBC 2.17 或更新的 Linux
-x86-64 环境。CMake、C++ 编译器和仿真器由系统提供。
+pip 自动安装 `uc-xcomm` 和 SWIG。发行 wheel 覆盖 CPython 3.11–3.14：Linux x86-64
+要求 GLIBC 2.17 或更新，ARM64（`aarch64`）要求 GLIBC 2.28 或更新。
+CMake、C++ 编译器和仿真器由系统提供。
 其他环境可使用匹配的原生压缩包或从源码构建。
+
+Ubuntu 26.04 LTS 默认使用 Python 3.14。迁移时安装 `python3-venv` 和 `python3-dev`，
+用目标解释器新建虚拟环境并重新安装依赖，然后重新导出和编译已有的 Python DUT。
+使用单独安装的 Python 3.13 时，虚拟环境与开发头文件也要对应 3.13。
 
 ## 使用发行包
 
