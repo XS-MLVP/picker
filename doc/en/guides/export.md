@@ -12,6 +12,8 @@ make -C build/Adder -j4
 
 `--sname` selects the RTL top module. `--tdir` sets the output directory, and `--autobuild false` separates generation from compilation. With automatic building enabled by default, Picker compiles the project immediately after generation.
 
+The resolved absolute output path of a Verilator project and its CMake build directory must not contain whitespace. A relative `--tdir` is resolved from the current working directory. Picker or the generated project's CMake configuration reports an error; use paths without whitespace.
+
 To use a different Python package name, such as `Arithmetic`, add `--tname Arithmetic` and change the output directory to `build/Arithmetic`. The generated class is then `DUTArithmetic`.
 
 ## Use a file list
