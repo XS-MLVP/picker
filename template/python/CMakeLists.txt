@@ -66,6 +66,12 @@ include(${SWIG_USE_FILE})
 include_directories(./)
 set(SWIG_OUTFILE_DIR ${CMAKE_CURRENT_BINARY_DIR}/_pyswig)
 
+# FindPython3 can prefer an inherited Python3_ROOT_DIR over VIRTUAL_ENV.
+if(NOT DEFINED Python3_EXECUTABLE AND NOT Python3_FIND_VIRTUALENV STREQUAL "STANDARD"
+   AND IS_ABSOLUTE "$ENV{VIRTUAL_ENV}" AND EXISTS "$ENV{VIRTUAL_ENV}/bin/python3")
+    set(Python3_EXECUTABLE "$ENV{VIRTUAL_ENV}/bin/python3")
+endif()
+
 # Resolve the extension headers for the same Python that runs the example.
 find_package(Python3 REQUIRED COMPONENTS Interpreter Development.Module)
 include_directories(${Python3_INCLUDE_DIRS})

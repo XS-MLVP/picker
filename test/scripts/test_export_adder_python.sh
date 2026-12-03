@@ -36,12 +36,14 @@ cat >> "${ROOT_DIR}/picker_out/Adder/python/example.py" <<'PY'
 PY
 
 blue "[export-python] Building generated project"
-# Let FindPython3 see the venv while leaving the shell's python3 on PATH.
-VIRTUAL_ENV="${PYTHON_TEST_DIR}/venv" PICKER_TEST_PYTHON_RECORD="${PYTHON_TEST_DIR}/prefix" \
+# Reproduce the base Python hint from setup-python and leave the shell's python3 on PATH.
+Python3_ROOT_DIR="$(python3 -c 'import sys; print(sys.base_prefix)')" \
+  VIRTUAL_ENV="${PYTHON_TEST_DIR}/venv" PICKER_TEST_PYTHON_RECORD="${PYTHON_TEST_DIR}/prefix" \
   make -C "${ROOT_DIR}/picker_out/Adder" EXAMPLE=ON -j"$(nproc)"
-if [[ ! -f "${PYTHON_TEST_DIR}/prefix" ||
-      "$(cat "${PYTHON_TEST_DIR}/prefix")" != "$(cd "${PYTHON_TEST_DIR}/venv" && pwd -P)" ]]; then
-  red "[export-python] Expected the example to run with the Python interpreter selected by CMake"
+expected_prefix="$(cd "${PYTHON_TEST_DIR}/venv" && pwd -P)"
+actual_prefix="$(cat "${PYTHON_TEST_DIR}/prefix" 2>/dev/null || true)"
+if [[ "${actual_prefix}" != "${expected_prefix}" ]]; then
+  red "[export-python] Expected Python prefix ${expected_prefix}, got ${actual_prefix:-<no record from example>}"
   exit 1
 fi
 
