@@ -55,9 +55,25 @@ JOBS="$(nproc 2>/dev/null || echo 2)"
 blue "[export-adder-memdirect-threads] Configuring the model before building the address generator"
 SIMULATOR_FLAGS="${VFLAGS}" CFLAGS="${CLI_CFLAG}" COVERAGE=OFF CHECKPOINTS=OFF VPI=OFF \
   cmake -S "${OUTDIR}" -B "${OUTDIR}/build" -DSIMULATOR=verilator -DPROJECT=Adder -DTRACE=fst \
-    -DRW_TYPE=MEM_DIRECT "-DCMAKE_CXX_FLAGS=${CMAKE_CFLAG}" "-DCMAKE_EXE_LINKER_FLAGS=${LINK_FLAG}"
+    -DRW_TYPE=MEM_DIRECT -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+    "-DCMAKE_CXX_FLAGS=${CMAKE_CFLAG}" "-DCMAKE_EXE_LINKER_FLAGS=${LINK_FLAG}"
 test -f "${ROOT_HEADER}"
 test ! -e "${OUTDIR}/mem_direct"
+python3 - "${OUTDIR}/build/compile_commands.json" <<'PY'
+import json
+import pathlib
+import re
+import sys
+
+commands = json.loads(pathlib.Path(sys.argv[1]).read_text())
+fast = next(command["command"] for command in commands
+            if pathlib.Path(command["file"]).name == "VAdder.cpp")
+slow = next(command["command"] for command in commands
+            if pathlib.Path(command["file"]).name.endswith("__Slow.cpp"))
+optimization = re.compile(r"(?<!\S)-O(?:[0-3]|s)(?!\S)")
+assert optimization.findall(fast)[-1] == "-O3", fast
+assert optimization.findall(slow)[-1] == "-O0", slow
+PY
 
 blue "[export-adder-memdirect-threads] Retrying a failed address-generator link"
 if make -C "${OUTDIR}" compile NPROC="${JOBS}" LDLIBS=-lpicker_mem_direct_missing_library > "${TEST_TMP_ROOT}/first.log" 2>&1; then

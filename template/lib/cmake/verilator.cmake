@@ -114,6 +114,9 @@ if(SIMULATOR STREQUAL "verilator")
 		endif()
 		file(READ ${VERILATE_DIRECTORY}/V${ModuleName}.json PICKER_VERILATOR_MANIFEST)
 		set(PICKER_VERILATED_SOURCES "")
+		set(PICKER_VERILATED_SLOW_SOURCES "")
+		set(PICKER_VERILATED_FAST_SOURCES "")
+		set(PICKER_VERILATED_GLOBAL_SOURCES "")
 		foreach(PICKER_GROUP global classes_slow classes_fast support_slow support_fast user_classes)
 			string(JSON PICKER_COUNT ERROR_VARIABLE PICKER_JSON_ERROR LENGTH
 				"${PICKER_VERILATOR_MANIFEST}" sources ${PICKER_GROUP})
@@ -124,6 +127,13 @@ if(SIMULATOR STREQUAL "verilator")
 			foreach(PICKER_INDEX RANGE ${PICKER_LAST})
 				string(JSON PICKER_SOURCE GET "${PICKER_VERILATOR_MANIFEST}" sources ${PICKER_GROUP} ${PICKER_INDEX})
 				list(APPEND PICKER_VERILATED_SOURCES "${PICKER_SOURCE}")
+				if(PICKER_GROUP STREQUAL "global")
+					list(APPEND PICKER_VERILATED_GLOBAL_SOURCES "${PICKER_SOURCE}")
+				elseif(PICKER_GROUP STREQUAL "classes_slow" OR PICKER_GROUP STREQUAL "support_slow")
+					list(APPEND PICKER_VERILATED_SLOW_SOURCES "${PICKER_SOURCE}")
+				else()
+					list(APPEND PICKER_VERILATED_FAST_SOURCES "${PICKER_SOURCE}")
+				endif()
 			endforeach()
 		endforeach()
 		add_library(DPI${ModuleName} STATIC ${PICKER_VERILATED_SOURCES})
@@ -143,6 +153,18 @@ if(SIMULATOR STREQUAL "verilator")
 			separate_arguments(PICKER_CFLAGS NATIVE_COMMAND "${CFLAGS}")
 			target_compile_options(DPI${ModuleName} PRIVATE ${PICKER_CFLAGS})
 		endif()
+		foreach(PICKER_SOURCE ${PICKER_VERILATED_FAST_SOURCES})
+			set_property(SOURCE "${PICKER_SOURCE}" APPEND PROPERTY COMPILE_OPTIONS
+				${PICKER_OPT_FAST} ${PICKER_USER_COMPILE_OPTIONS})
+		endforeach()
+		foreach(PICKER_SOURCE ${PICKER_VERILATED_SLOW_SOURCES})
+			set_property(SOURCE "${PICKER_SOURCE}" APPEND PROPERTY COMPILE_OPTIONS
+				${PICKER_OPT_SLOW} ${PICKER_USER_COMPILE_OPTIONS})
+		endforeach()
+		foreach(PICKER_SOURCE ${PICKER_VERILATED_GLOBAL_SOURCES})
+			set_property(SOURCE "${PICKER_SOURCE}" APPEND PROPERTY COMPILE_OPTIONS
+				${PICKER_OPT_GLOBAL} ${PICKER_USER_COMPILE_OPTIONS})
+		endforeach()
 		# Match verilate(): its generated model target carries the user link
 		# inputs, including flags passed through Verilator's -LDFLAGS.
 		string(JSON PICKER_LDFLAGS_COUNT LENGTH "${PICKER_VERILATOR_MANIFEST}" options ldflags)
@@ -178,8 +200,12 @@ if(SIMULATOR STREQUAL "verilator")
 			${VERILATE_DIRECTORY}
 			${COVERAGE_FLAG}
 			${TRACE_FLAG}
-			OPT
-			"-O3"
+			OPT_FAST
+			${PICKER_OPT_FAST}
+			OPT_SLOW
+			${PICKER_OPT_SLOW}
+			OPT_GLOBAL
+			${PICKER_OPT_GLOBAL}
 			VERILATOR_ARGS
 			-Wno-fatal
 			-f
