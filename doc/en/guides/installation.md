@@ -68,10 +68,16 @@ python -m pip check
 picker --version
 ```
 
-Pip installs `uc-xcomm` and SWIG automatically. The official Picker wheel targets
-Linux x86-64 with GLIBC 2.17 or newer.
+Pip installs `uc-xcomm` and SWIG automatically. Release wheels cover CPython
+3.11–3.14 on Linux x86-64 (GLIBC 2.17 or newer) and ARM64 (`aarch64`, GLIBC 2.28
+or newer).
 CMake, the C++ compiler and the simulator remain system dependencies.
 For other environments, use a matching native archive or build from source.
+
+Ubuntu 26.04 LTS defaults to Python 3.14. When migrating, install `python3-venv`
+and `python3-dev`, create a fresh venv with the target interpreter, reinstall
+dependencies, and regenerate and rebuild existing Python DUTs. A separate
+Python 3.13 installation needs its own venv and matching development headers.
 
 ## Use a release package
 

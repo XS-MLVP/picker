@@ -73,10 +73,14 @@ jobs:
           from urllib.error import HTTPError
           from urllib.request import urlopen
           from packaging.requirements import Requirement
+          from packaging.tags import Tag
+          from packaging.utils import parse_wheel_filename
 
           with open("pyproject.toml", "rb") as config:
               dependencies = tomllib.load(config)["project"]["dependencies"]
           requirement = next(Requirement(dependency) for dependency in dependencies if Requirement(dependency).name == "uc-xcomm")
+          required_tags = {Tag(python, python, platform) for python in ("cp311", "cp312", "cp313", "cp314")
+                           for platform in ("manylinux_2_17_x86_64", "manylinux_2_28_aarch64")}
           with open("/tmp/xspcomm-releases.json") as source:
               releases = json.load(source)
           compatible = []
@@ -93,17 +97,21 @@ jobs:
                       if error.code == 404:
                           continue
                       raise
-                  if any(not artifact["yanked"] for artifact in published["urls"]):
+                  tags = set()
+                  for artifact in published["urls"]:
+                      if artifact["packagetype"] == "bdist_wheel" and not artifact["yanked"]:
+                          tags.update(parse_wheel_filename(artifact["filename"])[3])
+                  if required_tags <= tags:
                       compatible.append((tuple(map(int, version.split("."))), version))
           requested = os.environ["REQUESTED_VERSION"]
           if requested:
               if requested not in {version for _, version in compatible}:
-                  raise SystemExit(f"uc-xcomm v{requested} is not a compatible published release")
+                  raise SystemExit(f"uc-xcomm v{requested} does not satisfy {requirement} with the required wheel tags")
               version = requested
           elif compatible:
               version = max(compatible)[1]
           else:
-              raise SystemExit(f"No published uc-xcomm release satisfies {requirement}")
+              raise SystemExit(f"No published release satisfies {requirement} with wheels for Python 3.11–3.14 on x86_64 and aarch64")
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               print(f"version={version}", file=output)
           print(f"Using uc-xcomm v{version}")
@@ -118,35 +126,47 @@ jobs:
 
   wheel:
     needs: [resolve, portable-wheel]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           ref: ${{ github.event.client_payload.tag || inputs.tag }}
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
       - uses: actions/download-artifact@v4
         with:
-          name: picker-release-wheel
+          name: picker-release-wheel-${{ matrix.arch }}
           path: dist
       - name: Download released uc-xcomm wheels
         env:
           GH_TOKEN: ${{ github.token }}
           XCOMM_VERSION: ${{ needs.resolve.outputs.xcomm_version }}
+          ARCH: ${{ matrix.arch }}
         run: |
           mkdir -p wheelhouse
           gh release download "v${XCOMM_VERSION}" \
-            -R XS-MLVP/xcomm --pattern 'uc_xcomm-*.whl' --dir wheelhouse
-      - name: Install and verify released wheels
+            -R XS-MLVP/xcomm --pattern "uc_xcomm-*-cp314-cp314-*_${ARCH}.whl" --dir wheelhouse
+      - name: Install wheels and simulate a Python DUT on Ubuntu 26.04
         env:
           PICKER_WHEEL_DIR: dist
           XCOMM_WHEEL_DIR: wheelhouse
           PICKER_VERSION_EXPECTED: ${{ needs.resolve.outputs.version }}
           XCOMM_VERSION_EXPECTED: ${{ needs.resolve.outputs.xcomm_version }}
-          VERIFY_PYTHON: python
-        run: bash scripts/build/verify-wheel.sh
+        run: |
+          docker run --rm -v "$PWD:/project:ro" -w /project \
+            -e PICKER_WHEEL_DIR -e XCOMM_WHEEL_DIR -e PICKER_VERSION_EXPECTED -e XCOMM_VERSION_EXPECTED \
+            -e VERIFY_PICKER_DUT=1 -e DEBIAN_FRONTEND=noninteractive ubuntu:26.04 bash -euo pipefail -c '
+              apt-get update -qq
+              apt-get install -y --no-install-recommends build-essential ca-certificates cmake python3-dev python3-venv time verilator
+              bash scripts/build/verify-wheel.sh
+            '
 
   native:
     needs: resolve
@@ -245,7 +265,9 @@ jobs:
           wheels=( *.whl )
           appimages=( *.AppImage )
           archives=( *.tar.gz )
-          [[ ${#wheels[@]} -eq 1 && ${#appimages[@]} -eq 2 && ${#archives[@]} -eq 2 ]]
+          [[ ${#wheels[@]} -eq 2 && ${#appimages[@]} -eq 2 && ${#archives[@]} -eq 2 ]]
+          test -f "uc_picker-${TAG#v}-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+          test -f "uc_picker-${TAG#v}-py3-none-manylinux_2_28_aarch64.whl"
           python - <<'PY'
           import json
           import os
@@ -254,7 +276,8 @@ jobs:
               json.dump({"picker_tag": os.environ["TAG"],
                          "picker_sha": os.environ["TAG_SHA"],
                          "ci_run_id": int(os.environ["GITHUB_RUN_ID"]),
-                         "xcomm_tag": "v" + os.environ["XCOMM_VERSION"]}, output, indent=2)
+                         "xcomm_tag": "v" + os.environ["XCOMM_VERSION"],
+                         "wheel_architectures": ["x86_64", "aarch64"]}, output, indent=2)
               output.write("\n")
           PY
           sha256sum "${wheels[@]}" "${appimages[@]}" "${archives[@]}" RELEASE-MANIFEST.json > SHA256SUMS

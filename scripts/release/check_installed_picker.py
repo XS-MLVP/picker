@@ -54,7 +54,7 @@ endmodule
         output = root / "dut"
         result = subprocess.run([
             picker, "export", str(source), "--sname", "Adder", "--lang", "python",
-            "--tdir", str(output), "--autobuild", "false",
+            "--tdir", str(output), "--autobuild", "false", "--build-threads", "4",
         ], cwd=root, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if result.returncode:
             print(result.stdout)
@@ -62,6 +62,21 @@ endmodule
         assert (output / "Adder.xscfg").is_file()
         ast.parse((output / "python/dut.py").read_text())
         print("Runtime import, SWIG, RTL packing and Python DUT export passed")
+        if os.environ.get("CHECK_PICKER_DUT") == "1":
+            subprocess.run(["make", "-C", str(output)], check=True)
+            subprocess.run([sys.executable, "-c", """
+from dut import DUTAdder
+
+dut = DUTAdder()
+try:
+    dut.a.value = 250
+    dut.b.value = 20
+    dut.Step(1)
+    assert dut.sum.value == 270
+finally:
+    dut.Finish()
+"""], cwd=root, check=True)
+            print("Generated Python DUT built and simulated successfully")
 
 print(f"Installed Picker passed on Python {sys.version_info.major}.{sys.version_info.minor}, "
       f"{os.confstr('CS_GNU_LIBC_VERSION')}")
