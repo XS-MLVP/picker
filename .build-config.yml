@@ -4,4 +4,4 @@ tools:
   node: 20.12.2
   python: 3.11
 dependencies:
-  xcomm: 595e1ca33d6c11e980e934a72030ea2832018d0a
+  xcomm: 6250fcc1229775ff54a03db52e19c7e905dcf24d
