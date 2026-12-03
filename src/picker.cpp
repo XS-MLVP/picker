@@ -452,6 +452,26 @@ namespace {
         }
     }
 
+    void validate_verilator_output_path()
+    {
+        if (export_opts.sim != "verilator") { return; }
+        std::error_code error;
+        const auto absolute_path = std::filesystem::absolute(export_opts.target_dir).lexically_normal();
+        auto resolved_path = std::filesystem::weakly_canonical(absolute_path, error);
+        if (error) { resolved_path = absolute_path; }
+        const auto absolute_text = absolute_path.string();
+        const auto resolved_text = resolved_path.string();
+        const auto contains_whitespace = [](const std::string &path) {
+            return std::any_of(path.begin(), path.end(), [](unsigned char c) { return std::isspace(c); });
+        };
+        if (contains_whitespace(absolute_text) || contains_whitespace(resolved_text)) {
+            PK_FATAL("Verilator output path '%s' contains whitespace. Run the export from a directory and "
+                     "choose a --tdir path without whitespace; Verilator's CMake integration cannot "
+                     "reliably compile projects from such paths.",
+                     absolute_text.c_str());
+        }
+    }
+
     // Verilator treats a differing macro redefinition as a fatal REDEFMACRO
     // warning, so a filelist macro overridden by --rtl-define must be removed
     // from the generated filelist rather than repeated after it.
@@ -496,8 +516,8 @@ namespace {
     }
 
     // Run make in the export directory without a shell: target_dir is user
-    // input, so shell interpolation would both break on spaces and execute
-    // metacharacters. fork/execvp keeps the argument a plain path.
+    // input, so shell interpolation could execute metacharacters. fork/execvp
+    // keeps the path out of shell syntax.
     int run_make(const std::string &directory)
     {
         std::fflush(nullptr);
@@ -766,6 +786,7 @@ int main(int argc, char **argv)
         nlohmann::json signal_tree_json;
         auto input_parser = picker::parser::GetInputParser(export_opts.sim);
         input_parser(export_opts, sv_module_result);
+        validate_verilator_output_path();
         picker::parser::internal(export_opts, internal_signal_result);
 
         // Macros must reach the simulator too. The frontend side was already

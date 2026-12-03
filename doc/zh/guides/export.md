@@ -12,6 +12,8 @@ make -C build/Adder -j4
 
 `--sname` 选择 RTL 中的顶层模块。`--tdir` 指定生成目录，`--autobuild false` 让生成和编译分两步执行。保留默认的自动构建时，Picker 会在生成完成后直接编译。
 
+Verilator 导出工程解析后的绝对目录路径，以及 CMake 构建目录路径，不能包含空格或其他空白字符。相对 `--tdir` 会按当前工作目录解析；含空白时，Picker 或生成工程的 CMake 会报错，请使用不含空白的路径。
+
 如果希望 Python 包使用另一个名字，例如 `Arithmetic`，添加 `--tname Arithmetic`，并将输出目录改成 `build/Arithmetic`。对应的类名为 `DUTArithmetic`。
 
 ## 使用文件列表
