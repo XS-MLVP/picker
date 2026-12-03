@@ -167,8 +167,9 @@ if(SIMULATOR STREQUAL "verilator")
 		endforeach()
 		# Match verilate(): its generated model target carries the user link
 		# inputs, including flags passed through Verilator's -LDFLAGS.
-		string(JSON PICKER_LDFLAGS_COUNT LENGTH "${PICKER_VERILATOR_MANIFEST}" options ldflags)
-		if(PICKER_LDFLAGS_COUNT GREATER 0)
+		string(JSON PICKER_LDFLAGS_COUNT ERROR_VARIABLE PICKER_LDFLAGS_ERROR
+			LENGTH "${PICKER_VERILATOR_MANIFEST}" options ldflags)
+		if("${PICKER_LDFLAGS_ERROR}" STREQUAL "NOTFOUND" AND PICKER_LDFLAGS_COUNT GREATER 0)
 			math(EXPR PICKER_LDFLAGS_LAST "${PICKER_LDFLAGS_COUNT} - 1")
 			foreach(PICKER_INDEX RANGE ${PICKER_LDFLAGS_LAST})
 				string(JSON PICKER_LDFLAG GET "${PICKER_VERILATOR_MANIFEST}" options ldflags ${PICKER_INDEX})
