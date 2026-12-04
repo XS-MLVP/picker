@@ -69,6 +69,7 @@ blue "[export-adder-memdirect-threads] Configuring the model before building the
 SIMULATOR_FLAGS="${VFLAGS}" CFLAGS="${CLI_CFLAG}" COVERAGE=OFF CHECKPOINTS=OFF VPI=OFF \
   cmake -S "${OUTDIR}" -B "${OUTDIR}/build" -DSIMULATOR=verilator -DPROJECT=Adder -DTRACE=fst \
     -DRW_TYPE=MEM_DIRECT -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+    -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS_DEBUG=-Og \
     "-DCMAKE_CXX_FLAGS=${CMAKE_CFLAG}" "-DCMAKE_EXE_LINKER_FLAGS=${LINK_FLAG}"
 test -f "${ROOT_HEADER}"
 test ! -e "${OUTDIR}/mem_direct"
@@ -83,9 +84,12 @@ fast = next(command["command"] for command in commands
             if pathlib.Path(command["file"]).name == "VAdder.cpp")
 slow = next(command["command"] for command in commands
             if pathlib.Path(command["file"]).name.endswith("__Slow.cpp"))
-optimization = re.compile(r"(?<!\S)-O(?:[0-3]|s)(?!\S)")
+dut = next(command["command"] for command in commands
+           if pathlib.Path(command["file"]).name == "dut_base.cpp")
+optimization = re.compile(r"(?<!\S)-O(?:[0-3gs])(?!\S)")
 assert optimization.findall(fast)[-1] == "-O3", fast
 assert optimization.findall(slow)[-1] == "-O0", slow
+assert optimization.findall(dut)[-1] == "-Og", dut
 PY
 
 blue "[export-adder-memdirect-threads] Retrying a failed address-generator link"
