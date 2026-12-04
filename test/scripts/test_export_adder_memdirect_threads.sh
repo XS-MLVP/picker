@@ -35,6 +35,19 @@ CLI_CFLAG='-DPICKER_MEM_DIRECT_CLI_FLAG=1'
 CMAKE_CFLAG='-DPICKER_MEM_DIRECT_CMAKE_FLAG=1'
 LINK_FLAG="-L${TEST_TMP_ROOT}"
 
+if [[ "$(uname -s)" == Linux ]]; then
+  require_cmd readelf
+  cc -shared -fPIC -o "${TEST_TMP_ROOT}/libpicker_provider.so" -x c - <<'C'
+int picker_provider(void) { return 0; }
+C
+  cc -shared -fPIC -o "${TEST_TMP_ROOT}/libpicker_consumer.so" -x c - <<'C'
+int picker_provider(void);
+int picker_consumer(void) { return picker_provider(); }
+C
+  VFLAGS+=";-LDFLAGS;-Wl,--push-state,--no-as-needed;-LDFLAGS;${TEST_TMP_ROOT}/libpicker_consumer.so;-LDFLAGS;-Wl,--pop-state"
+  CLI_CFLAG+=" ${LINK_FLAG} -Wl,--as-needed,-rpath,${TEST_TMP_ROOT} -lpicker_provider"
+fi
+
 blue "[export-adder-memdirect-threads] Using ${VERILATOR_VERSION_OUTPUT}"
 "${PICKER_BIN}" export \
   "${ROOT_DIR}/example/Adder/Adder.v" \
@@ -91,6 +104,12 @@ fi
 grep -Fq -- "${CMAKE_CFLAG}" "${OUTDIR}/mem_direct/.compile_flags"
 grep -Fq -- "${CLI_CFLAG}" "${OUTDIR}/mem_direct/.compile_flags"
 grep -F -- '-o export.bin' "${TEST_TMP_ROOT}/retry.log" | grep -Fq -- "${LINK_FLAG}"
+
+if [[ -f "${TEST_TMP_ROOT}/libpicker_provider.so" ]]; then
+  for target in build/libUTAdder.so mem_direct/export.bin; do
+    readelf -d "${OUTDIR}/${target}" | grep -F 'Shared library: [libpicker_provider.so]'
+  done
+fi
 
 test -f "${CONFIG_DB}"
 if grep -Eq 'alignas\(VL_CACHE_LINE_BYTES\).*Adder_top__DOT__cin' "${ROOT_HEADER}"; then

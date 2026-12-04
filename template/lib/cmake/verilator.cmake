@@ -111,6 +111,7 @@ if(SIMULATOR STREQUAL "verilator")
 			dl
     	)
 	endif()
+	get_property(PICKER_MODEL_LINK_LIBRARIES TARGET DPI${ModuleName} PROPERTY INTERFACE_LINK_LIBRARIES)
 
 	execute_process(
 		COMMAND ${CMAKE_COMMAND} -E copy
