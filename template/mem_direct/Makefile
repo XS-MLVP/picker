@@ -180,8 +180,10 @@ endif
 	@printf '%s\n' $(MEM_DIRECT_COMPILE_SIGNATURE) > $@.tmp
 	@if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 
+# Driver flags can include libraries needed by the model and its dependencies.
 export.bin: $(OBJS) $(LIB_DUT_PATH)
-	$(CXX) $(MEM_DIRECT_DRIVER_FLAGS) $(MEM_DIRECT_BASE_LDFLAGS) -o $@ $(OBJS) $(DUT_LDFLAGS) $(MEM_DIRECT_RPATH) $(LDLIBS)
+	$(CXX) $(MEM_DIRECT_BASE_LDFLAGS) -o $@ \
+		$(OBJS) $(DUT_LDFLAGS) $(MEM_DIRECT_RPATH) $(LDLIBS) $(MEM_DIRECT_DRIVER_FLAGS)
 
 # Reusing a PCH does not change the object. The order-only edge makes it
 # available before compiling. Retain normal header dependencies even if a

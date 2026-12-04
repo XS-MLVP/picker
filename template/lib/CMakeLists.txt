@@ -28,7 +28,10 @@ set(PICKER_OPT_SLOW "-O0")
 set(PICKER_OPT_GLOBAL "-O3")
 set(PICKER_USER_CFLAGS "$ENV{CFLAGS}")
 set(CFLAGS "${PICKER_USER_CFLAGS} -ftls-model=global-dynamic -fno-strict-aliasing -march=native")
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fcoroutines ${CFLAGS} ${PICKER_OPT_FAST}")
+set(PICKER_DRIVER_FLAGS "-fcoroutines ${CFLAGS} ${PICKER_OPT_FAST}")
+# Keep compiler flags out of the linker command prefix.
+string(REPLACE ">" "$<ANGLE-R>" PICKER_CXX_COMPILE_FLAGS "${PICKER_DRIVER_FLAGS}")
+add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:SHELL:${PICKER_CXX_COMPILE_FLAGS}>")
 set(SIMULATOR_FLAGS "$ENV{SIMULATOR_FLAGS}")
 if(NOT "${SIMULATOR_FLAGS}" STREQUAL "")
 	separate_arguments(SIMULATOR_FLAGS NATIVE_COMMAND "${SIMULATOR_FLAGS}")
@@ -50,10 +53,14 @@ if(EXISTS ${NON_ROOT_INC_DIR})
 	include_directories(${NON_ROOT_INC_DIR})
 endif()
 
+set(PICKER_MODEL_LINK_LIBRARIES "")
 include(verilator)
 include(vcs)
 include(uvs)
 include(gsim)
+
+# Link model dependencies before libraries passed through -C.
+target_link_libraries(${ModuleName} PRIVATE ${PICKER_MODEL_LINK_LIBRARIES} "${PICKER_DRIVER_FLAGS}")
 
 if(RW_TYPE STREQUAL "MEM_DIRECT" AND (SIMULATOR STREQUAL "verilator" OR SIMULATOR STREQUAL "gsim"))
 	string(TOUPPER "${CMAKE_BUILD_TYPE}" PICKER_BUILD_TYPE)
@@ -74,7 +81,7 @@ if(RW_TYPE STREQUAL "MEM_DIRECT" AND (SIMULATOR STREQUAL "verilator" OR SIMULATO
 	set(model_target ${ModuleName})
 	if(SIMULATOR STREQUAL "verilator")
 		set(model_target DPI${ModuleName})
-		set(model_libraries "$<TARGET_GENEX_EVAL:${model_target},$<TARGET_PROPERTY:${model_target},INTERFACE_LINK_LIBRARIES>>")
+		set(model_libraries "$<TARGET_GENEX_EVAL:${model_target},${PICKER_MODEL_LINK_LIBRARIES}>")
 		# Reuse Verilator's resolved driver dependencies: threading, atomic,
 		# tracing and any -LDFLAGS passed to Verilator all come from this target.
 		string(APPEND PICKER_ADDR_SETTINGS
