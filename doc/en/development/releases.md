@@ -60,13 +60,15 @@ ARM64 uses `py3-none-manylinux_2_28_aarch64`, the same baseline as its xcomm whe
 
 PR CI (also available by manual dispatch) reuses one preview wheel per architecture
 to check installation, the xcomm import, RTL packing and Python DUT export on
-Python 3.12 and 3.14 with GLIBC 2.28. Both architectures run the full native suite
-on Python 3.14 with the pinned Verilator; x86-64 reuses its build for focused
-Verilator 5.052 regressions.
+Python 3.12 and 3.14 with GLIBC 2.28. The same wheel builds and simulates a
+Verilator adder on Ubuntu 26.04 on both architectures. Native builds run CTest
+and the integration suite with Python 3.14 and the pinned Verilator. The x86-64
+job reuses its build for focused Verilator 5.052 regressions.
 
 Tagged CI still checks wheel installation and export on Python 3.11–3.14 at the
-existing GLIBC baselines. It also compiles and runs a Verilator adder with the
-Ubuntu 26.04 system Python on both architectures.
+existing GLIBC baselines. It also compiles and runs a Verilator adder from the
+release wheels on Ubuntu 26.04 on both architectures. Native release builds
+pass CTest and the integration suite before packaging.
 
 Select the `uc-xcomm` wheel for the Python minor version. Raw CMake builds can
 compile xcomm bindings. Tagged native releases disable `XSPCOMM_NATIVE` for the

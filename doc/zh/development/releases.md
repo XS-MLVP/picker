@@ -56,11 +56,12 @@ wheel 检查需要 `dist/` 中有构建产物，也可通过 `PICKER_WHEEL_DIR` 
 ARM64 使用 `py3-none-manylinux_2_28_aarch64`，与配套 xcomm 的最低基线一致。
 
 PR CI（也可手动触发）复用同一份预览 wheel，在 Linux 双架构的 GLIBC 2.28 环境中，用
-Python 3.12 和 3.14 安装、导入 xcomm 并检查 RTL 打包和 DUT 导出。原生测试在两种架构上用
-Python 3.14 和发布配置指定的 Verilator 跑全量；x86-64 复用该次构建，对 Verilator 5.052 跑重点回归。
+Python 3.12 和 3.14 安装、导入 xcomm 并检查 RTL 打包和 DUT 导出。两种架构还会在 Ubuntu 26.04
+上使用预览 wheel 编译并运行 Verilator 加法器。原生构建用 Python 3.14 和指定的 Verilator 跑 CTest
+和集成套件，x86-64 复用该次构建，对 Verilator 5.052 跑重点回归。
 
 Tagged CI 继续在原有 GLIBC 基线上验证 Python 3.11–3.14 的 wheel 安装和导出，并在两种架构的
-Ubuntu 26.04 上用系统 Python 编译并运行 Verilator 加法器。
+Ubuntu 26.04 上用正式 wheel 编译并运行 Verilator 加法器。原生发行构建通过 CTest 和集成套件后才打包。
 
 `uc-xcomm` wheel 按 Python 小版本选择，原始 CMake 构建可编译 xcomm 绑定。
 正式原生发行关闭所带 runtime 的 `XSPCOMM_NATIVE`。
