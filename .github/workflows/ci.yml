@@ -83,10 +83,8 @@ jobs:
           path: appdir-${{ matrix.os }}.tar.gz
           if-no-files-found: error
 
-      - name: Unit test (test_picker_utils)
-        run: |
-          cmake --build build --target test_picker_utils -j"$(nproc)"
-          ./build/bin/test_picker_utils
+      - name: Run CTest suite
+        run: ctest --test-dir build --output-on-failure --no-tests=error --parallel "$(nproc)"
 
       - name: Check render tags
         run: python scripts/check_render_tags.py
@@ -151,6 +149,7 @@ jobs:
         with:
           name: ${{ matrix.os }}-appimage
           path: '*.AppImage'
+          if-no-files-found: error
 
   docker-pr-changes:
     runs-on: ubuntu-latest

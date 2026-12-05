@@ -1,5 +1,12 @@
 include_directories(../include)
 
+# Keep the assertions in test targets active in optimized builds.
+if(MSVC)
+    add_compile_options(/UNDEBUG)
+else()
+    add_compile_options(-UNDEBUG)
+endif()
+
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 
 include(parser_internalcfg)
