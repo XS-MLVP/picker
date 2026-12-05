@@ -50,19 +50,25 @@ Release artifacts are published to GitHub Releases. The verified Python wheels a
 The distribution is `uc-picker`; the executable remains `picker`. It requires
 `uc-xcomm>=2.0,<3` and `swig>=4.2.1,<5`. Publish `uc-xcomm` first: Tagged CI selects a
 compatible stable GitHub release with PyPI wheels for CPython 3.11–3.14 on both
-architectures. Development CI pins the xcomm source and uses a test-only version
-matching this range.
+architectures. Development CI uses the pinned xcomm source for native builds
+and published PyPI dependencies for wheel installation checks.
 
 Build one wheel per architecture in pinned manylinux 2.28 images with generic CPU
 flags and **fully static linking**, including libc. x86-64 retains
 `py3-none-manylinux_2_17_x86_64` and the equivalent `manylinux2014_x86_64` tag.
 ARM64 uses `py3-none-manylinux_2_28_aarch64`, the same baseline as its xcomm wheels.
 
-The same workflow runs in PR CI and Tagged CI. It checks the CLI and templates on
-Python 3.11–3.14 (GLIBC 2.17 and 2.28 on x86-64, 2.28 on ARM64). Tagged CI also
-installs the selected published xcomm and SWIG wheels, imports the runtime, packs
-RTL into a UVM package, and exports a Python DUT. It then compiles and runs a
-Verilator adder with the Ubuntu 26.04 system Python on both architectures.
+PR CI (also available by manual dispatch) reuses one preview wheel per architecture
+to check installation, the xcomm import, RTL packing and Python DUT export on
+Python 3.12 and 3.14 with GLIBC 2.28. The same wheel builds and simulates a
+Verilator adder on Ubuntu 26.04 on both architectures. Native builds run CTest
+and the integration suite with Python 3.14 and the pinned Verilator. The x86-64
+job reuses its build for focused Verilator 5.052 regressions.
+
+Tagged CI still checks wheel installation and export on Python 3.11–3.14 at the
+existing GLIBC baselines. It also compiles and runs a Verilator adder from the
+release wheels on Ubuntu 26.04 on both architectures. Native release builds
+pass CTest and the integration suite before packaging.
 
 Select the `uc-xcomm` wheel for the Python minor version. Raw CMake builds can
 compile xcomm bindings. Tagged native releases disable `XSPCOMM_NATIVE` for the

@@ -39,7 +39,8 @@ parsing. With Clang, it waits until the work reaches a fourth wave. Pass
 
 The **DPI and mem_direct** paths for fixed unpacked arrays are supported with
 **Verilator 5.026 and newer**. The general build minimum for other features is
-5.020.
+5.020. PR CI runs the full suite on 5.054 and focused regressions on 5.052.
+The table includes previously validated configurations.
 
 | Array path | RTL regression coverage | Verified Verilator versions |
 | --- | --- | --- |
@@ -94,9 +95,9 @@ addresses/strides come from the generated C++ model.
 | VPI recursive unpacked structs | Python, C++, Java, Go, Lua | 5.052, 5.054 |
 | DPI, mem_direct, VPI aggregate fixture | Scala 2.13.16 | 5.052, 5.054 |
 
-5.048 remains the functional minimum for aggregate views (the generated CMake
-enforces it), but the CI regression anchors are now 5.052 and 5.054. 5.052
-covers the 5.050 `alignas` handling and unpacked-struct VPI views.
+5.048 remains the functional minimum for aggregate views (enforced by the
+generated CMake). The focused 5.052 checks exercise the older generated layout,
+including `alignas` handling and unpacked-struct VPI views.
 
 The tests include nested structs, arrays of structs, mixed-direction bounds,
 65-bit fields and original whole packed values. Python additionally covers
