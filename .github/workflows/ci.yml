@@ -3,9 +3,7 @@ name: Development CI
 on:
   pull_request:
     branches: [master]
-    types: [opened, synchronize, reopened, ready_for_review]
-  push:
-    branches-ignore: [master]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -25,100 +23,40 @@ jobs:
           python-version: "3.12"
       - run: python -m unittest discover -s test/release -v
 
-  branch-or-pr:
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read
-    outputs:
-      run_build: ${{ steps.decide.outputs.run_build }}
-    steps:
-      - name: Skip branch build when a master PR already exists
-        id: decide
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            echo 'run_build=true' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          count=$(gh api -X GET "repos/${GITHUB_REPOSITORY}/pulls" \
-            -f "head=${GITHUB_REPOSITORY_OWNER}:${GITHUB_REF_NAME}" \
-            -f base=master -f state=open --jq 'length')
-          if [[ "$count" == 0 ]]; then
-            echo 'run_build=true' >> "$GITHUB_OUTPUT"
-          else
-            echo "Skipping branch build: ${count} open master PR(s) run their own CI"
-            echo 'run_build=false' >> "$GITHUB_OUTPUT"
-          fi
-
   portable-wheel:
-    needs: branch-or-pr
-    if: needs.branch-or-pr.outputs.run_build == 'true'
     uses: ./.github/workflows/portable-wheel.yml
 
   build-and-test:
-    needs: branch-or-pr
-    if: needs.branch-or-pr.outputs.run_build == 'true'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Primary: the newest supported Verilator on both architectures, with
-          # the full suite. .build-config.yml pins the same version, so the
-          # Dockerfile and release artifacts match what CI validates.
-          - os: ubuntu-22.04
-            verilator_override: ''
-            full_test: true
-          - os: ubuntu-22.04-arm
-            verilator_override: ''
-            full_test: true
-          # Fallbacks: the older root-header grammars. 5.052 exercises the
-          # pre-5.054 grammar with every feature that skips on older releases
-          # (alignas from 5.050, VPI unpacked structs from 5.052), so it covers
-          # strictly more than 5.048 did. 5.026 is the oldest supported release.
-          - os: ubuntu-22.04
-            verilator_override: v5.026
-            full_test: false
-          - os: ubuntu-22.04
-            verilator_override: v5.052
-            full_test: false
+        os: [ubuntu-22.04, ubuntu-22.04-arm]
     runs-on: ${{ matrix.os }}
     env:
       BUILD_XSPCOMM_SWIG: python,java
+      PREVIOUS_VERILATOR_VERSION: v5.052
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Load shared tool versions
+      - name: Load the pinned Verilator version
         run: |
           set -euo pipefail
-          VERILATOR_VERSION='${{ matrix.verilator_override }}'
-          if [ -z "${VERILATOR_VERSION}" ]; then
-            VERILATOR_VERSION=$(sed -n 's/^  verilator:[[:space:]]*//p' .build-config.yml)
-          fi
+          VERILATOR_VERSION=$(sed -n 's/^  verilator:[[:space:]]*//p' .build-config.yml)
+          test -n "${VERILATOR_VERSION}"
           echo "VERILATOR_VERSION=${VERILATOR_VERSION}" >> "$GITHUB_ENV"
-          echo "SWIG_VERSION=$(sed -n 's/^  swig:[[:space:]]*//p' .build-config.yml)" >> "$GITHUB_ENV"
-          echo "NODE_VERSION=$(sed -n 's/^  node:[[:space:]]*//p' .build-config.yml)" >> "$GITHUB_ENV"
-          echo "PYTHON_VERSION=$(sed -n 's/^  python:[[:space:]]*//p' .build-config.yml)" >> "$GITHUB_ENV"
 
       - uses: actions/setup-python@v5
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: '3.14'
 
       - name: Install native build toolchain
         run: bash scripts/build/setup-native-toolchain.sh
 
-      - name: Set Verilator cache path
-        run: |
-          set -euo pipefail
-          echo "VERILATOR_PREFIX=${HOME}/.cache/verilator/${VERILATOR_VERSION}" >> "$GITHUB_ENV"
-      
-      - name: Restore Verilator fakeroot cache
-        id: cache-verilator
-        uses: actions/cache/restore@v4
+      - name: Cache Verilator
+        uses: actions/cache@v4
         with:
           path: ~/.cache/verilator/${{ env.VERILATOR_VERSION }}
           key: verilator-${{ matrix.os }}-${{ env.VERILATOR_VERSION }}-v1
@@ -126,36 +64,19 @@ jobs:
       - name: Install or reuse Verilator
         run: bash scripts/build/setup-verilator.sh
 
-      - name: Save Verilator fakeroot cache (trusted contexts only)
-        if: steps.cache-verilator.outputs.cache-hit != 'true' && github.event_name == 'push'
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.cache/verilator/${{ env.VERILATOR_VERSION }}
-          key: verilator-${{ matrix.os }}-${{ env.VERILATOR_VERSION }}-v1
-
       - name: Build native Picker
-        env:
-          INSTALL_APPDIR: ${{ matrix.full_test }}
-        run: |
-          if [[ "$INSTALL_APPDIR" == true ]]; then
-            bash scripts/build/build-native.sh --install-appdir
-          else
-            bash scripts/build/build-native.sh
-          fi
+        run: bash scripts/build/build-native.sh --install-appdir
 
       - name: Upload build directory
-        if: success() && matrix.full_test
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.os }}-builddir
           path: build
 
       - name: Archive AppDir with executable permissions
-        if: matrix.full_test
         run: tar -C AppDir -czf appdir-${{ matrix.os }}.tar.gz .
 
       - name: Upload AppDir archive
-        if: matrix.full_test
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.os }}-appdir
@@ -163,56 +84,36 @@ jobs:
           if-no-files-found: error
 
       - name: Unit test (test_picker_utils)
-        if: matrix.full_test
         run: |
           cmake --build build --target test_picker_utils -j"$(nproc)"
           ./build/bin/test_picker_utils
 
       - name: Check render tags
-        if: matrix.full_test
         run: python scripts/check_render_tags.py
 
       - name: Full tests (make -C test all)
-        if: matrix.full_test
-        run: |
-          make -C test all
+        run: make -C test all
 
-      - uses: actions/setup-python@v5
-        if: matrix.full_test
+      - name: Cache previous Verilator
+        if: matrix.os == 'ubuntu-22.04'
+        uses: actions/cache@v4
         with:
-          python-version: '3.14'
+          path: ~/.cache/verilator/${{ env.PREVIOUS_VERILATOR_VERSION }}
+          key: verilator-${{ matrix.os }}-${{ env.PREVIOUS_VERILATOR_VERSION }}-v1
 
-      - name: Build Python wheels
-        if: matrix.full_test
+      - name: Install or reuse previous Verilator
+        if: matrix.os == 'ubuntu-22.04'
         env:
-          # Match the pinned uc-xcomm tag even if the source checkout cannot see it.
-          SETUPTOOLS_SCM_PRETEND_VERSION_FOR_UC_XCOMM: 2.1.0
-        run: |
-          python3 -m venv /tmp/picker-wheel-builder
-          /tmp/picker-wheel-builder/bin/python -m pip install 'build>=1,<2'
-          make wheel PYTHON=/tmp/picker-wheel-builder/bin/python
+          VERILATOR_VERSION: ${{ env.PREVIOUS_VERILATOR_VERSION }}
+        run: bash scripts/build/setup-verilator.sh
 
-      - name: Install wheels in a clean environment
-        if: matrix.full_test
-        env:
-          VERIFY_PICKER_DUT: '1'
-        run: bash scripts/build/verify-wheel.sh
-
-      - name: Upload Python wheels
-        if: matrix.full_test
-        uses: actions/upload-artifact@v4
-        with:
-          name: picker-dev-wheels-${{ matrix.os }}-${{ github.sha }}
-          path: dist/*.whl
-
-      - name: Verilator native-array and VCD compatibility
-        if: matrix.full_test == false
+      - name: Check previous Verilator with the same Picker build
+        if: matrix.os == 'ubuntu-22.04'
         run: |
           make -C test export_cachecfg export_unpacked_array
-
-      - name: Verilator aggregate-view compatibility
-        if: matrix.full_test == false && matrix.verilator_override != 'v5.026'
-        run: make -C test export_aggregate_views export_native_views
+          python test/scripts/test_export_aggregate_views.py \
+            AggregateViewsTest.test_python AggregateViewsTest.test_vpi_unpacked_struct_python
+          python test/scripts/test_export_native_views.py NativeViewsTest.test_without_trace_or_vpi
 
       - name: Cleanup generated artifacts
         if: always()

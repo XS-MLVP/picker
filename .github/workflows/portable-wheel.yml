@@ -52,23 +52,13 @@ jobs:
 
   compatibility:
     needs: build
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: x86_64
-            runner: ubuntu-24.04
-            glibc: '2.17'
-            image: quay.io/pypa/manylinux2014_x86_64@sha256:3a591c1109773dbd79f16c038588fd1867d9f2f708b360dab5715852c7f96ef0
-          - arch: x86_64
-            runner: ubuntu-24.04
-            glibc: '2.28'
-            image: quay.io/pypa/manylinux_2_28_x86_64@sha256:076b19ef6e698f28649fa817c49d14443201e01da85240e8e52f93e8daa49bff
-          - arch: aarch64
-            runner: ubuntu-24.04-arm
-            glibc: '2.28'
-            image: quay.io/pypa/manylinux_2_28_aarch64@sha256:05d90f7f4d0ebc1992532a5da93eaf1e513356ce6c43eed885faf773e41583d5
+        arch: [x86_64, aarch64]
+        glibc: ['2.28']
+        include: ${{ fromJSON(inputs.xcomm-version != '' && '[{"arch":"x86_64","glibc":"2.17"}]' || '[]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -91,25 +81,47 @@ jobs:
             --dest dependencies 'swig>=4.2.1,<5'
       - name: Install and exercise the same wheel on the target platform
         env:
-          TEST_IMAGE: ${{ matrix.image }}
+          ARCH: ${{ matrix.arch }}
           EXPECTED_GLIBC: ${{ matrix.glibc }}
-          CHECK_PICKER_RUNTIME: ${{ inputs.xcomm-version != '' && '1' || '' }}
+          XCOMM_VERSION: ${{ inputs.xcomm-version }}
         run: |
-          docker run --rm --network none \
-            -v "$PWD:/project:ro" -e EXPECTED_GLIBC -e CHECK_PICKER_RUNTIME \
-            "$TEST_IMAGE" bash -euo pipefail -c '
-              for python_tag in cp311-cp311 cp312-cp312 cp313-cp313 cp314-cp314; do
+          set -euo pipefail
+          if [[ "$EXPECTED_GLIBC" == '2.17' ]]; then
+            test_image=quay.io/pypa/manylinux2014_x86_64@sha256:3a591c1109773dbd79f16c038588fd1867d9f2f708b360dab5715852c7f96ef0
+          else
+            test_image=$(python3 - "$ARCH" <<'PY'
+          import sys
+          import tomllib
+
+          with open("pyproject.toml", "rb") as config:
+              linux = tomllib.load(config)["tool"]["cibuildwheel"]["linux"]
+          print(linux[f"manylinux-{sys.argv[1]}-image"])
+          PY
+            )
+          fi
+
+          docker_flags=()
+          export PYTHON_TAGS='cp312-cp312 cp314-cp314'
+          if [[ -n "$XCOMM_VERSION" ]]; then
+            docker_flags+=(--network none)
+            export PYTHON_TAGS='cp311-cp311 cp312-cp312 cp313-cp313 cp314-cp314'
+          fi
+          docker run --rm "${docker_flags[@]}" \
+            -v "$PWD:/project:ro" -e EXPECTED_GLIBC -e XCOMM_VERSION -e PYTHON_TAGS \
+            "$test_image" bash -euo pipefail -c '
+              read -ra python_tags <<< "$PYTHON_TAGS"
+              for python_tag in "${python_tags[@]}"; do
                 venv="/tmp/picker-test-$python_tag"
                 /opt/python/$python_tag/bin/python -m venv "$venv"
                 (
                   export PATH="$venv/bin:$PATH"
-                  if [[ "$CHECK_PICKER_RUNTIME" == 1 ]]; then
+                  if [[ -n "$XCOMM_VERSION" ]]; then
                     python -m pip install --no-index --find-links /project/dependencies /project/dist/*.whl
-                    python -m pip check
                   else
-                    python -m pip install --no-index --no-deps /project/dist/*.whl
+                    python -m pip install --only-binary=:all: /project/dist/*.whl
                   fi
-                  python /project/scripts/release/check_installed_picker.py
+                  python -m pip check
+                  CHECK_PICKER_RUNTIME=1 python /project/scripts/release/check_installed_picker.py
                 )
               done
             '

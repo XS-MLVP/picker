@@ -49,16 +49,18 @@ wheel 检查需要 `dist/` 中有构建产物，也可通过 `PICKER_WHEEL_DIR` 
 
 分发包名为 `uc-picker`，命令仍是 `picker`，依赖 `uc-xcomm>=2.0,<3` 和 `swig>=4.2.1,<5`。
 先发布 `uc-xcomm`；Tagged CI 选择在 GitHub 已发行、且 PyPI 上有 CPython 3.11–3.14 双架构 wheel 的兼容稳定版本。
-开发 CI 固定对应 xcomm 提交，仅在测试构建中使用满足目标范围的版本号。
+开发 CI 的原生构建使用固定的 xcomm 源码提交，wheel 安装检查使用 PyPI 已发布的依赖。
 
 每种架构在固定的 manylinux 2.28 镜像中构建一份 wheel，采用通用 CPU 参数并**完全静态链接**，
 包括 libc。x86-64 保留 `py3-none-manylinux_2_17_x86_64` 及等价的 `manylinux2014_x86_64`，
 ARM64 使用 `py3-none-manylinux_2_28_aarch64`，与配套 xcomm 的最低基线一致。
 
-PR CI 与 Tagged CI 复用同一工作流，用 Python 3.11–3.14 检查 CLI 和模板（x86-64 测试
-GLIBC 2.17、2.28，ARM64 测试 2.28）。正式发行还会安装选定的 xcomm、SWIG wheel，
-导入运行库、从 RTL 生成 UVM 包并导出 Python DUT；再在两种架构的 Ubuntu 26.04 上用
-系统 Python 编译并运行 Verilator 加法器。
+PR CI（也可手动触发）复用同一份预览 wheel，在 Linux 双架构的 GLIBC 2.28 环境中，用
+Python 3.12 和 3.14 安装、导入 xcomm 并检查 RTL 打包和 DUT 导出。原生测试在两种架构上用
+Python 3.14 和发布配置指定的 Verilator 跑全量；x86-64 复用该次构建，对 Verilator 5.052 跑重点回归。
+
+Tagged CI 继续在原有 GLIBC 基线上验证 Python 3.11–3.14 的 wheel 安装和导出，并在两种架构的
+Ubuntu 26.04 上用系统 Python 编译并运行 Verilator 加法器。
 
 `uc-xcomm` wheel 按 Python 小版本选择，原始 CMake 构建可编译 xcomm 绑定。
 正式原生发行关闭所带 runtime 的 `XSPCOMM_NATIVE`。
