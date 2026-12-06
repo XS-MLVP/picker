@@ -37,8 +37,8 @@ Verilator 模型的预处理定义和链接依赖传给地址生成器的 Makefi
 
 ### Unpacked 数组与 Verilator 版本
 
-定长 unpacked 数组的 **DPI 与 mem_direct** 路径支持 **Verilator 5.026 及更新版本**。回归锚点为
-5.026、5.052、5.054；其他功能的通用构建最低版本为 5.020。
+定长 unpacked 数组的 **DPI 与 mem_direct** 路径支持 **Verilator 5.026 及更新版本**，其他功能的
+通用构建最低版本为 5.020。PR CI 在 5.054 上跑全量回归，在 5.052 上跑重点回归；下表也包含此前验证过的配置。
 
 | 数组访问路径 | RTL 回归覆盖 | 已验证的 Verilator 版本 |
 | --- | --- | --- |
@@ -83,8 +83,8 @@ packed/unpacked struct 与多维 packed 数组使用[聚合类型导出](../guid
 | VPI 递归访问 unpacked struct | Python、C++、Java、Go、Lua | 5.052、5.054 |
 | DPI、mem_direct、VPI 聚合 fixture | Scala 2.13.16 | 5.052、5.054 |
 
-5.048 仍是聚合视图的功能门槛（生成的 CMake 会校验），但 CI 回归锚点已收敛为
-5.052 与 5.054，前者覆盖 5.050 的 `alignas` 与 unpacked struct 的 VPI 视图。
+5.048 仍是聚合视图的功能门槛（生成的 CMake 会校验）。5.052 的重点回归覆盖旧版生成布局，
+包括 `alignas` 以及 unpacked struct 的 VPI 视图。
 
 测试覆盖嵌套 struct、struct 数组、混合方向边界、65 位字段及原始 packed 整体值。
 Python 还覆盖 packed struct 数组、多维 packed/unpacked 组合、多实例、enum 与整数

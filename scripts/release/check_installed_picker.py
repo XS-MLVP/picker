@@ -28,8 +28,6 @@ with tempfile.TemporaryDirectory(prefix="picker-installed-") as directory:
     assert template_path.is_relative_to(Path(sys.prefix)), template_path
     assert (template_path / "uvm/xagent.py").is_file()
 
-    # Release checks use the exact published xcomm wheels. PR checks can run
-    # before that dependency has been published and cover the standalone CLI.
     if os.environ.get("CHECK_PICKER_RUNTIME") == "1":
         import xspcomm
 

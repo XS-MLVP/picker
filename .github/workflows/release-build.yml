@@ -219,8 +219,7 @@ jobs:
       - name: Unit and full tests
         run: |
           set -euo pipefail
-          cmake --build build --target test_picker_utils --parallel "$(nproc)"
-          ./build/bin/test_picker_utils
+          ctest --test-dir build --output-on-failure --no-tests=error --parallel "$(nproc)"
           make -C test all
       - name: Verify and package native archive
         run: |
