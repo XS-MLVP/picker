@@ -21,7 +21,7 @@ For example, export a C++ model:
 
 ```sh
 picker export example/Adder/Adder.v --sname Adder --lang cpp \
-    --tdir build/AdderCpp --autobuild false
+    --tdir build/AdderCpp -j 4 --autobuild false
 ninja -C build/AdderCpp -j4
 ```
 

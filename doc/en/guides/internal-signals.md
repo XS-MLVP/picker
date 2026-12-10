@@ -8,7 +8,7 @@ Run from the repository root:
 
 ```sh
 picker export example/InternalSignals/vpi.v --sname vpi --lang python \
-    --sim verilator --vpi --tdir build/docs-internal/vpi --autobuild false
+    --sim verilator --vpi --tdir build/docs-internal/vpi -j 4 --autobuild false
 ninja -C build/docs-internal/vpi -j4
 ```
 
@@ -16,7 +16,7 @@ ninja -C build/docs-internal/vpi -j4
 
 ## Find and change a signal
 
-Save this code as `build/docs-internal/inspect.py`:
+Save this code as `build/docs-internal/check_signals.py`:
 
 <!-- runnable:python -->
 ```python
@@ -45,7 +45,7 @@ Run:
 
 ```sh
 cd build/docs-internal
-python3 inspect.py
+python3 check_signals.py
 ```
 
 `Step(1)` first runs circuit initialization, and `AsImmWrite()` makes internal signal writes immediate. The output lists accessible hierarchical names and should end with `v2 increment: 10`. The RTL adds `1 + _v2_base` each cycle, so writing 9 makes the counter advance by 10.
