@@ -166,17 +166,8 @@ namespace codegen {
         cxx::render_cascaded_signals("", signal_tree_json, cascaded_signals_dec, cascaded_signals_sgn, names);
         render_array_ports(external_pin, "cpp", cascaded_signals_dec, cascaded_signals_sgn, &names);
 
-        std::string erro_message;
-        auto cpplib_location = picker::get_xcomm_lib("lib", erro_message);
-        if (cpplib_location.empty()) { PK_FATAL("%s\n", erro_message.c_str()); }
-
-        auto include_location = picker::get_xcomm_lib("include", erro_message);
-        if (include_location.empty()) { PK_FATAL("%s\n", erro_message.c_str()); }
-
         // Set global render data
         nlohmann::json data;
-        data[tags::xspcomm_lib]       = cpplib_location;
-        data[tags::xspcomm_include]   = include_location;
         data[tags::top_module_name]   = dst_module_name;
         data[tags::shared_lib_suffix] = get_shared_lib_suffix();
         data[tags::simulator]         = opts.sim;
@@ -188,12 +179,12 @@ namespace codegen {
         data[tags::xport_cascaded_dec] = cascaded_signals_dec;
         data[tags::xport_cascaded_sgn] = cascaded_signals_sgn;
 
-        data[tags::comments]         = comments;
-        data[tags::copy_xspcomm_lib] = opts.cp_lib;
+        data[tags::comments] = comments;
 
         // Render
         configure_array_bindings(external_pin, opts, data);
-        export_language_package(src_dir, dst_dir, data);
+        inja::Environment env;
+        recursive_render(src_dir, dst_dir, data, env);
     }
 } // namespace codegen
 } // namespace picker

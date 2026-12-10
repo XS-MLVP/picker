@@ -2,7 +2,7 @@
 
 <!-- 由 scripts/check_render_tags.py 从 include/codegen/render_tags.hpp 生成，请勿手工编辑。 -->
 
-模板由 [inja](https://github.com/pantor/inja) 渲染。本页列出代码生成模板可以使用的全部变量
+源码模板由 [inja](https://github.com/pantor/inja) 渲染，`.ninja` 文件按原文复制。本页列出源码模板可以使用的全部变量
 （`template/` 与 `src/codegen/` 内嵌模板）；`include/codegen/render_tags.hpp` 中的
 `PICKER_RENDER_TAGS` 列表是唯一声明处，`scripts/check_render_tags.py` 负责校验声明、
 生产者与本页是否一致。UVM 事务模板由 `src/parser/uvm.cpp` 用自有的 `TemplateVars` 渲染，
@@ -25,7 +25,7 @@
 3. 运行 `python scripts/check_render_tags.py --docs` 重新生成本页。
 4. 提交前运行 `python scripts/check_render_tags.py`，CI 会执行同一检查。
 
-当前共有 58 个登记项。
+当前共有 41 个登记项。
 
 ## meta — 项目身份 (5)
 
@@ -90,29 +90,6 @@
 | `__RENDER_VARIABLE_INFO_SUB__` | `fragment` | 生成的 native 变量偏移注册调用。 | `mem_direct` | `mem_direct/gen_addr.cpp` |
 | `__RENDER_VARIABLE_INFO_SUB_DEFINE__` | `fragment` | 生成的 native 变量偏移函数声明。 | `mem_direct` | `mem_direct/gen_addr.cpp` |
 
-## 自定义构建模板的兼容变量
-
-旧版 `--sdir` 模板仍可使用这些变量。内置构建规则从 JSON 读取配置。
-
-| 变量 | 类型 | 说明 | 生产者 | 使用方 |
-|---|---|---|---|---|
-| `__GENERATOR_PICKER_PATH__` | `path` | 生成 Makefile 中调用的 picker 可执行文件绝对路径。 | `lib` | — |
-| `__GENERATOR_TEMPLATE_PATH__` | `path` | 本次导出使用的模板目录绝对路径。 | `lib` | — |
-| `__TARGET_LANGUAGE__` | `enum` | 生成宿主工程的目标语言。 | `lib` | — |
-| `__VFLAG__` | `string` | 传给生成工程构建的模拟器参数。 | `lib` | — |
-| `__CFLAG__` | `string` | 传给生成工程构建的 C/C++ 编译参数。 | `lib` | — |
-| `__BUILD_THREADS__` | `string` | 并行构建任务数；未指定时是探测 CPU 核数的 shell 表达式。 | `lib` | — |
-| `__VERBOSE__` | `onoff` | 保留中间构建文件并输出详细构建信息。 | `lib` | — |
-| `__EXAMPLE__` | `onoff` | 构建后生成并运行目标语言示例。 | `lib` | — |
-| `__CHECKPOINTS__` | `onoff` | 启用模拟器存档/恢复（checkpoint）支持。 | `lib` | — |
-| `__XSPCOMM_LIB__` | `path` | xspcomm 动态库所在目录。 | `cpp`, `golang`, `java` +5 | — |
-| `__XSPCOMM_INCLUDE__` | `path` | xspcomm C++ 头文件目录。 | `cpp`, `lib`, `mem_direct` | — |
-| `__XSPCOMM_JAR__` | `path` | xspcomm 的 Java/Scala jar 路径。 | `java`, `lib`, `scala` | — |
-| `__XSPCOMM_PYTHON__` | `path` | xspcomm 的 Python 包路径。 | `lib`, `python` | — |
-| `__XSPCOMM_LUA__` | `path` | xspcomm 的 Lua 模块路径。 | `lib`, `lua` | — |
-| `__XSPCOMM_GOLANG__` | `path` | xspcomm 的 Go 包路径。 | `golang`, `lib` | — |
-| `__COPY_XSPCOMM_LIB__` | `bool` | 是否把 xspcomm 库和头文件复制到生成工程中。 | `cpp`, `golang`, `java` +4 | — |
-
 ## 内嵌模板变量
 
 仅用于 `src/codegen/` 内嵌 inja 模板的变量，模板目录不引用。
@@ -129,4 +106,3 @@
 | 键 | 类型 | 说明 | 文件 |
 |---|---|---|---|
 | `signal_tree` | `json` | 序列化信号树，供生成配置数据库时回读。 | `firrtl`, `lib`, `sv` |
-| `single_config_database` | `bool` | 标记使用单一 `.xscfg` 数据库的渲染，并抑制旧的 sidecar 文件。 | `lib` |

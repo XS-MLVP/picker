@@ -89,12 +89,6 @@ namespace picker { namespace codegen {
         }
         data[tags::aggregate_layouts_json] = nlohmann::json(layouts.dump()).dump();
         data[tags::rw_type]                = opts.rw_type == picker::SignalAccessType::MEM_DIRECT ? "MEM_DIRECT" : "DPI";
-        if ((enabled || aggregates) && !data.contains(tags::xspcomm_include)) {
-            std::string error;
-            auto include = picker::get_xcomm_lib("include", error);
-            if (include.empty()) { PK_FATAL("%s\n", error.c_str()); }
-            data[tags::xspcomm_include] = include;
-        }
     }
 
     bool check_file_type(const std::string src, const std::vector<std::string> &types)
@@ -105,69 +99,23 @@ namespace picker { namespace codegen {
         return false;
     }
 
-    static void render_directory(const std::filesystem::path &src_dir, const std::filesystem::path &dst_dir,
-                                 nlohmann::json &data, inja::Environment &env,
-                                 const std::set<std::filesystem::path> &skip_files = {}, bool config_build = false)
+    void recursive_render(const std::filesystem::path &source, const std::filesystem::path &destination,
+                          const nlohmann::json &data, inja::Environment &env, const std::set<std::filesystem::path> &skip)
     {
-        if (!std::filesystem::create_directories(dst_dir)) {
-            PK_FATAL("Create: %s fail, please check if it is already exists", dst_dir.c_str());
-        };
-        // Render all files in src_dir to dst_dir
-        for (const auto &entry : std::filesystem::directory_iterator(src_dir)) {
-            if (skip_files.contains(entry.path())) continue;
-            if (config_build && entry.path().filename() == "__pycache__") continue;
-            if (entry.is_regular_file()) {
-                const auto src_filename = entry.path().filename().string();
-                // In-place installs can leave templates removed by the new
-                // package. Do not render obsolete sidecars or delete files
-                // from the user's template installation.
-                if (data.is_object() && data.value(tags::single_config_database, false) &&
-                    (src_filename == "signals.json" || src_filename == "native_layouts.json")) continue;
-                const bool build_asset = config_build && (entry.path().extension() == ".ninja" ||
-                    src_filename == "Makefile" || src_filename == "inputs.json" || src_filename == "build_inputs.json" ||
-                    src_dir.filename() == "rules");
-                export_template_file(entry.path(), dst_dir / src_filename, data, env, build_asset);
-            } else if (entry.is_directory()) {
-                render_directory(entry.path(), dst_dir / entry.path().filename(), data, env, skip_files, config_build);
+        namespace fs = std::filesystem;
+        if (!fs::create_directories(destination)) PK_FATAL("Target directory already exists: %s", destination.c_str());
+        for (auto it = fs::recursive_directory_iterator(source, fs::directory_options::follow_directory_symlink);
+             it != fs::recursive_directory_iterator(); ++it) {
+            const auto &path = it->path();
+            if (skip.contains(path) || path.filename() == "__pycache__") {
+                it.disable_recursion_pending();
+                continue;
             }
-        }
-    }
-
-    void recursive_render(std::string &src_dir, std::string &dst_dir, nlohmann::json &data, inja::Environment &env)
-    {
-        render_directory(src_dir, dst_dir, data, env);
-    }
-
-    bool has_build_config(const std::filesystem::path &rules)
-    {
-        return std::filesystem::is_regular_file(rules.parent_path() / "dut.ninja") ||
-               std::filesystem::is_regular_file(rules / "configure.py") ||
-               std::filesystem::is_regular_file(rules / "configure_project.py");
-    }
-
-    void export_language_package(const std::filesystem::path &source, const std::filesystem::path &destination,
-                                 nlohmann::json &data)
-    {
-        inja::Environment env;
-        const auto rules = source.parent_path() / "lib/rules";
-        const bool config_build = has_build_config(rules);
-        const bool native = std::filesystem::is_regular_file(rules.parent_path() / "dut.ninja");
-        std::set<std::filesystem::path> skip;
-        const bool current_layout = native || std::filesystem::is_regular_file(rules / "configure.py");
-        if (config_build) skip = {source / "inputs.json", source / "build_inputs.json"};
-        if (current_layout) {
-            skip.insert(source / "cmake");
-            if (native || std::filesystem::is_regular_file(source / "CMakeLists.txt"))
-                skip.insert({source / "CMakeLists.txt", source / "Makefile"});
-        }
-        render_directory(source, destination, data, env, skip, config_build);
-        if (config_build && !native) {
-            // Accept a custom language package written for either naming convention.
-            const auto name = current_layout ? "inputs.json" : "build_inputs.json";
-            auto inputs = source / name;
-            if (!std::filesystem::is_regular_file(inputs))
-                inputs = source / (current_layout ? "build_inputs.json" : "inputs.json");
-            std::filesystem::copy_file(inputs, destination / name);
+            if (!it->is_regular_file()) continue;
+            const auto target = destination / path.lexically_relative(source);
+            fs::create_directories(target.parent_path());
+            if (path.extension() == ".ninja") fs::copy_file(path, target);
+            else write_file(target.string(), env.render_file(path.string(), data));
         }
     }
 
@@ -177,58 +125,10 @@ namespace picker { namespace codegen {
         return "\"" + entry + "\"";
     }
 
-    void export_template_file(const std::filesystem::path &source, const std::filesystem::path &destination,
-                              const nlohmann::json &data, inja::Environment &env, bool verbatim)
-    {
-        if (verbatim) {
-            std::filesystem::copy_file(source, destination, std::filesystem::copy_options::overwrite_existing);
-            return;
-        }
-        env.add_callback("json", 1, [](inja::Arguments &args) { return args.at(0)->dump(); });
-        // Only legacy custom templates interpolate shell arguments or Ninja paths with Inja.
-        if (source.extension() == ".ninja") {
-            env.add_callback("ninja_arg", 1, [](inja::Arguments &args) {
-                std::string word = "'";
-                for (char c : args.at(0)->get<std::string>()) {
-                    if (c == '\'') word += "'\\''";
-                    else if (c == '$') word += "$$";
-                    else word += c;
-                }
-                return word + "'";
-            });
-            env.add_callback("ninja_path", 2, [](inja::Arguments &args) {
-                auto path = std::filesystem::path(args.at(0)->get<std::string>()) / args.at(1)->get<std::string>();
-                std::string token;
-                for (char c : path.string()) {
-                    if (c == '$' || c == ' ' || c == ':') token += '$';
-                    token += c;
-                }
-                return token;
-            });
-        }
-        write_file(destination.string(), env.render_file(source.string(), data));
-    }
-
     struct exported_source {
         std::string source; // path as given on the command line
         std::string name;   // unique name inside the export directory
     };
-
-    // Older custom --sdir trees expand binding rules in the DUT template's environment.
-    static void configure_legacy_binding(const export_opts &opts, nlohmann::json &data, inja::Environment &env)
-    {
-        std::string error;
-        if (opts.language == "python") data[tags::xspcomm_python] = get_xcomm_lib("python/xspcomm", error);
-        if (opts.language == "golang") data[tags::xspcomm_golang] = get_xcomm_lib("golang", error);
-        if (opts.language == "lua") data[tags::xspcomm_lua] = get_xcomm_lib("lua", error);
-        const bool jvm = opts.language == "java" || opts.language == "scala";
-        if (jvm) data[tags::xspcomm_jar] = get_xcomm_lib(opts.language + "/xspcomm-" + opts.language + ".jar", error);
-        const auto binding_name = jvm ? "java_and_scala" : opts.language;
-        const auto binding_path = opts.source_dir + "/ninja_bindings/" + binding_name + ".ninja";
-        env.set_include_callback([&env, binding_path](const std::string &directory, const std::string &name) {
-            return env.parse_template(name == "selected_language_binding" ? binding_path : directory + name);
-        });
-    }
 
     // The simulator only reads the export directory, so every positional RTL
     // source is copied there. Keep the original basename (the suffix selects
@@ -430,14 +330,6 @@ namespace picker { namespace codegen {
         } // end if
         vcs_clock_period_h = std::to_string((period >> 1) + (period & 1));
         vcs_clock_period_l = std::to_string(period >> 1);
-    }
-
-    static void apply_build_render_data(std::string &simulator, std::string &vflag, std::string &cflag,
-                                        nlohmann::json &data)
-    {
-        data[tags::simulator] = simulator;
-        data[tags::vflag]     = vflag;
-        data[tags::cflag]     = cflag;
     }
 
     int vcs_coverage_metric_bit(const std::string &metric)
@@ -702,15 +594,15 @@ namespace picker { namespace codegen {
         // Parse Options
         std::string src_dir = opts.source_dir + "/lib", dst_dir = opts.target_dir,
                     dst_module_name = opts.target_module_name,
-                    simulator = opts.sim, vflag = opts.vflag, cflag = opts.cflag, ofilelist, vcs_clock_period_h,
+                    simulator = opts.sim, vflag = opts.vflag, ofilelist, vcs_clock_period_h,
                     vcs_clock_period_l;
         std::vector<std::string> files      = opts.file;
         std::vector<std::string> ifilelists = opts.filelists;
 
         // Build environment
-        inja::Environment env;
         nlohmann::json data;
 
+        data[tags::simulator] = simulator;
         data[tags::shared_lib_suffix] = get_shared_lib_suffix();
         auto ret = model_pins(opts, sv_module_result, internal_pin, data, signal_tree);
         std::vector<std::string> incdirs;
@@ -742,7 +634,6 @@ namespace picker { namespace codegen {
 
         // VCS coverage may add simulator flags used by the generated build.
         gen_coverage_metrics(simulator, opts, vflag, data);
-        apply_build_render_data(simulator, vflag, cflag, data);
 
         // Set clock period
         printf("Frequency: %s\n", opts.frequency.c_str());
@@ -755,100 +646,33 @@ namespace picker { namespace codegen {
         data[tags::module_external_pins]  = expins;
         data[tags::vcs_clock_period_high] = vcs_clock_period_h;
         data[tags::vcs_clock_period_low]  = vcs_clock_period_l;
-        data[tags::verbose]               = opts.verbose ? "ON" : "OFF";
-        data[tags::example]               = opts.example ? "ON" : "OFF";
-        data[tags::checkpoints]           = opts.checkpoints ? "ON" : "OFF";
         data[tags::verdi_mode]            = opts.verdi_mode;
-        data[tags::target_language]       = opts.language;
-        data[tags::build_threads] =
-            opts.build_threads > 0 ? std::to_string(opts.build_threads) :
-                                     "$(shell (nproc 2>/dev/null || sysctl -n hw.ncpu) 2>/dev/null)";
         data[tags::filelist]               = ofilelist;
         data[tags::lib_dpi_func_name_hash] = std::string(lib_random_hash);
-        data[tags::generator_picker_path] =
-            appimage::is_running_as_appimage() ?
-                (getenv("APPIMAGE") != nullptr ? std::string(getenv("APPIMAGE")) : std::string()) :
-                get_executable_path();
-        data[tags::generator_template_path] = std::filesystem::absolute(opts.source_dir);
 
         // Render lib files
         opts.config_model_id.clear();
         configure_array_bindings(ret, opts, data);
-        data[tags::single_config_database] = true;
+        if (opts.language == "cpp" || data.at(tags::has_array_bindings) || data.at(tags::has_aggregate_views)) {
+            std::string error;
+            if (get_xcomm_lib("include", error).empty()) { PK_FATAL("%s", error.c_str()); }
+        }
         auto database = port_database(opts, sv_module_result, ret, data);
         data[tags::config_model_id] = opts.config_model_id;
 
         const std::filesystem::path lib_dir(src_dir);
         const auto rules = lib_dir / "rules";
-        const bool config_build = has_build_config(rules);
-        const bool native = std::filesystem::is_regular_file(lib_dir / "dut.ninja");
-        const auto dut_rules = native ? build::read(lib_dir / "dut.ninja") : "";
-        const bool ninja_build = config_build || (std::filesystem::is_regular_file(src_dir + "/build.ninja") &&
-                                                  std::filesystem::is_regular_file(src_dir + "/rules/project.json"));
         std::set<std::filesystem::path> skip;
-        if (ninja_build) {
-            std::string error;
-            data[tags::xspcomm_include] = get_xcomm_lib("include", error);
-            data[tags::xspcomm_lib] = get_xcomm_lib("lib", error);
-            data[tags::copy_xspcomm_lib] = opts.cp_lib;
-            if (std::filesystem::is_regular_file(opts.source_dir + "/" + opts.language + "/build.ninja")) {
-                // An in-place installation can leave this obsolete template on disk.
-                skip.insert(rules / "language_binding_and_packaging.ninja");
-            } else {
-                configure_legacy_binding(opts, data, env);
-            }
-        }
-        if (config_build) {
-            skip.insert(lib_dir / "build.ninja");
-            skip.insert(rules / "project.json");
-        }
-        if (native || std::filesystem::is_regular_file(rules / "configure.py")) {
-            // Old files may still exist after installing over an earlier release.
-            for (const char *name : {"configure_project.py", "discover_build_inputs.py", "compile_and_link_rules.ninja",
-                                     "toolchain_and_make_overrides.ninja", "discovered_sources_and_sdk_files.ninja",
-                                     "native_signal_addresses.ninja"}) skip.insert(rules / name);
-            for (const char *name : {"CMakeLists.txt", "cmake", "mk"}) skip.insert(lib_dir / name);
-
-            for (const std::string sim : {"verilator", "vcs", "uvs", "gsim"}) {
-                if (sim != opts.sim) skip.insert(rules / "simulators" / (sim + ".ninja"));
-            }
-            if (native && dut_rules.find("rules/platform/") == std::string::npos)
-                skip.insert(rules / "platform"); // in-place installation over the split platform rules
-            else
-                skip.insert(rules / "platform" / (get_shared_lib_suffix() == "dylib" ? "elf.ninja" : "darwin.ninja"));
-            if (opts.rw_type != SignalAccessType::MEM_DIRECT) skip.insert(rules / "offsets.ninja");
-            if (opts.sim != "vcs") skip.insert(lib_dir / "coverage");
-            if (opts.sim != "vcs" && opts.sim != "uvs") skip.insert(lib_dir / "pli.tab");
-        }
-        if (native) {
-            skip.insert(lib_dir / "Makefile");
-            skip.insert(rules / "ports.seed");
-            for (const char *name : {"common.py", "configure.py", "find_inputs.py", "model.py", "native.py", "toolchain.ninja", "inputs.ninja", "dut.ninja"})
-                skip.insert(rules / name);
-        }
-        render_directory(src_dir, dst_dir, data, env, skip, config_build);
-        if (config_build && !native) {
-            const nlohmann::json project = {
-                {"top", dst_module_name}, {"lang", opts.language}, {"sim", opts.sim},
-                {"mem_direct", opts.rw_type == SignalAccessType::MEM_DIRECT}, {"trace", data.at(tags::trace)},
-                {"coverage", opts.coverage}, {"checkpoints", opts.checkpoints}, {"vpi", opts.vpi},
-                {"aggregates", data.at(tags::has_aggregate_views)}, {"verdi_mode", opts.verdi_mode},
-                {"verbose", opts.verbose}, {"example", opts.example}, {"copy_sdk", opts.cp_lib},
-                {"jobs", opts.build_threads}, {"cflags", data.at(tags::cflag)}, {"vflags", data.at(tags::vflag)},
-                {"lib_suffix", get_shared_lib_suffix()}, {"lib", data.at(tags::xspcomm_lib)},
-                {"include", data.at(tags::xspcomm_include)}, {"sdk_root", get_xcomm_location()},
-                {"picker", data.at(tags::generator_picker_path)}, {"templates", data.at(tags::generator_template_path)}
-            };
-            write_file(dst_dir + "/rules/project.json", project.dump(2) + "\n");
-        }
-        if (ninja_build && !native && opts.rw_type == picker::SignalAccessType::MEM_DIRECT)
-            std::filesystem::copy_file(opts.source_dir + "/mem_direct/native.py", dst_dir + "/rules/native.py");
+        for (const std::string sim : {"verilator", "vcs", "uvs", "gsim"})
+            if (sim != opts.sim) skip.insert(rules / "simulators" / (sim + ".ninja"));
+        if (opts.rw_type != SignalAccessType::MEM_DIRECT) skip.insert(rules / "offsets.ninja");
+        if (opts.sim != "vcs") skip.insert(lib_dir / "coverage");
+        if (opts.sim != "vcs" && opts.sim != "uvs") skip.insert(lib_dir / "pli.tab");
+        inja::Environment env;
+        recursive_render(src_dir, dst_dir, data, env, skip);
         database.write(dst_dir + "/" + dst_module_name + ".xscfg");
-        if (native && dut_rules.find("build/ports.bin") != std::string::npos) {
-            std::filesystem::create_directories(dst_dir + "/build");
-            std::filesystem::copy_file(dst_dir + "/" + dst_module_name + ".xscfg", dst_dir + "/build/ports.bin");
-        } else if (ninja_build)
-            std::filesystem::copy_file(dst_dir + "/" + dst_module_name + ".xscfg", dst_dir + "/rules/ports.seed");
+        std::filesystem::create_directories(dst_dir + "/build");
+        std::filesystem::copy_file(dst_dir + "/" + dst_module_name + ".xscfg", dst_dir + "/build/ports.bin");
 
         // Copy verilog files. Each source keeps its own name so multiple
         // modules cannot overwrite one another; gsim still needs the FIRRTL
@@ -883,15 +707,13 @@ namespace picker { namespace codegen {
                 }
             }
         }
-        if (native) {
-            auto options = opts;
-            options.vflag = vflag;
-            for (const auto &dir : incdirs) options.sflag.push_back("-I" + dir);
-            if (options.source_module_name_list.empty())
-                for (const auto &module : sv_module_result) options.source_module_name_list.push_back(module.module_name);
-            try { build::export_dut(options, data.at(tags::trace), data.at(tags::has_aggregate_views)); }
-            catch (const std::exception &e) { PK_FATAL("Could not generate Ninja project: %s", e.what()); }
-        }
+        auto options = opts;
+        options.vflag = vflag;
+        for (const auto &dir : incdirs) options.sflag.push_back("-I" + dir);
+        if (options.source_module_name_list.empty())
+            for (const auto &module : sv_module_result) options.source_module_name_list.push_back(module.module_name);
+        try { build::export_dut(options, data.at(tags::trace), data.at(tags::has_aggregate_views)); }
+        catch (const std::exception &e) { PK_FATAL("Could not generate Ninja project: %s", e.what()); }
         PK_MESSAGE("Generate DPI files successfully!");
         return ret;
     }

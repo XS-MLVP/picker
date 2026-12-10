@@ -175,9 +175,7 @@ namespace {
     {
         Layout l(o);
         bool ready = phase == "ready", bootstrap = phase == "bootstrap";
-        // Previously exported Ninja projects keep their original port database here.
-        const std::string ports =
-            fs::is_regular_file(directory / "rules/ports.seed") ? "rules/ports.seed" : "build/ports.bin";
+        constexpr auto ports = "build/ports.bin";
         std::ostringstream out;
         Words dirs, delivered, generated;
         out << variable("rtl", value(l.rtl)) << variable("root_header", value(l.header))

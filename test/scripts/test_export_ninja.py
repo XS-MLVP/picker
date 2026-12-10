@@ -180,6 +180,18 @@ sidecar = Path(str(lib) + suffix); sidecar.mkdir(exist_ok=True)
         self.assertEqual(database.read_bytes(), expected)
         self.assertIn('no work to do', self.command(['ninja', 'compile']))
 
+    def test_missing_ninja_templates(self):
+        templates = self.base / 'templates'
+        probe = templates / 'mem_direct'
+        probe.mkdir(parents=True)
+        rtl = ROOT / 'example/Adder/Adder.v'
+        for directory, missing in ((templates, 'lib/dut.ninja'), (probe, 'probe.ninja')):
+            with self.subTest(directory=directory):
+                result = self.command([PICKER, 'export', rtl, '--sname', 'Adder', '--sdir', directory,
+                                       '--tdir', self.project, '--autobuild', 'false'], self.base, success=False)
+                self.assertIn(str(directory / missing), result)
+                self.assertFalse(self.project.exists())
+
     def test_gsim_generated_sources(self):
         fir = self.base / 'Sum.fir'
         fir.write_text('circuit Sum :\n  module Sum :\n    input a : UInt<8>\n    output b : UInt<8>\n    b <= a\n')
@@ -190,29 +202,12 @@ sidecar = Path(str(lib) + suffix); sidecar.mkdir(exist_ok=True)
             header.write('\n// Custom address template\n')
         with (templates / 'python/build.ninja').open('a') as binding:
             binding.write('\n## Ordinary Ninja comment with literal {{braces}} and {% text %}\n')
-        # Configuration-only export must neither render a build script nor execute a user-supplied copy.
-        configure = templates / 'lib/rules/configure.py'
-        configure.write_text('raise SystemExit("obsolete build script executed")\n')
-        # An in-place install can leave an obsolete combined template on disk.
-        old_rules = Path('rules/language_binding_and_packaging.ninja')
-        (templates / 'lib' / old_rules).write_text('## include "selected_language_binding"\n')
-        (templates / 'lib/rules/toolchain_and_make_overrides.ninja').write_text('obsolete\n')
-        platform = templates / 'lib/rules/platform'
-        platform.mkdir(exist_ok=True)
-        (platform / 'elf.ninja').write_text('obsolete\n')
-        (templates / 'python/build_inputs.json').write_text('obsolete\n')
-        self.command([PICKER, 'export', fir, '--sim', 'gsim', '--rw', 'mem_direct', '--sname', 'Sum',
-                      '--sdir', templates, '--tdir', self.project, '--autobuild', 'false'], self.base)
+        self.command([PICKER, 'export', fir, '--sim', 'gsim', '--access-mode', 'mem_direct', '--source_module_name', 'Sum',
+                      '--source_dir', templates, '--target_dir', self.project, '--language', 'python',
+                      '--autobuild', 'false'], self.base)
         binding_rules = (self.project / 'python/build.ninja').read_text()
         self.assertEqual(binding_rules, (templates / 'python/build.ninja').read_text())
-        self.assertFalse((self.project / 'python/inputs.json').exists())
-        self.assertFalse((self.project / 'rules/configure.py').exists())
-        self.assertFalse((self.project / 'rules/platform').exists())
-        self.assertFalse((self.project / 'rules/ports.seed').exists())
         self.assertIn('swig -c++', binding_rules)
-        self.assertFalse((self.project / old_rules).exists())
-        self.assertFalse((self.project / 'rules/toolchain_and_make_overrides.ninja').exists())
-        self.assertFalse((self.project / 'python/build_inputs.json').exists())
         # Exercise the GSIM adapter and native offset packaging against a small
         # fixture in the same generated C++ format used by the layout tests.
         header = self.base / 'Sum.h'

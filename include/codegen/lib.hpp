@@ -7,22 +7,11 @@
 
 namespace picker { namespace codegen {
 
-    /// @brief render all files in src_dir to dst_dir recursively
-    /// @param src_dir
-    /// @param dst_dir
-    /// @param data
-    /// @param env
-    void recursive_render(std::string &src_dir, std::string &dst_dir, nlohmann::json &data, inja::Environment &env);
-
-    void export_language_package(const std::filesystem::path &source, const std::filesystem::path &destination,
-                                 nlohmann::json &data);
-
-    bool has_build_config(const std::filesystem::path &rules);
+    // Render source templates and copy Ninja rules verbatim.
+    void recursive_render(const std::filesystem::path &source, const std::filesystem::path &destination,
+                          const nlohmann::json &data, inja::Environment &env,
+                          const std::set<std::filesystem::path> &skip = {});
     void rebuild_port_database(export_opts &opts, const std::filesystem::path &path);
-
-    // Build assets are copied verbatim; only source templates and legacy custom templates use Inja.
-    void export_template_file(const std::filesystem::path &source, const std::filesystem::path &destination,
-                              const nlohmann::json &data, inja::Environment &env, bool verbatim = false);
 
     std::string signal_name(const picker::sv_signal_define &pin);
 

@@ -20,6 +20,8 @@ ninja -C build/Adder -j4
 
 Picker 集中生成一个 `build.ninja`。使用 `--autobuild false` 导出后即可运行 `ninja -t targets`。首次构建才定位工具并翻译 RTL。Picker 根据实际产物更新同一份清单，Ninja 随后重新读取构建图。
 
+`--sdir`（别名 `--source_dir`）接受按当前 `template/` 布局组织的自定义模板。DUT 公共规则在 `lib/dut.ninja`，语言绑定规则在 `<语言>/build.ninja`。
+
 | 在 Python 导出工程里想改什么 | 改哪个文件 |
 | --- | --- |
 | 本地参数，例如 `jobs`、`cxx`、`cxxflags`、`ldlibs`、`opt_fast`、`simflags` | `config.ninja` |

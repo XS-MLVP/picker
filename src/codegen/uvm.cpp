@@ -1,5 +1,4 @@
 #include "codegen/uvm.hpp"
-#include "codegen/lib.hpp"
 #include "../build/ninja.hpp"
 #include "codegen/pack_path_guard.hpp"
 #include "parser/sv.hpp"
@@ -22,7 +21,7 @@ namespace picker { namespace codegen {
     static void render_template(const inja::json& data, const std::string& template_path, const std::string& output_path)
     {
         inja::Environment env;
-        export_template_file(template_path, output_path, data, env);
+        env.write(template_path, data, output_path);
     }
 
     // ============================================================================

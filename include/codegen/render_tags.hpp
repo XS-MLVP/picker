@@ -29,7 +29,6 @@ namespace picker::codegen::tags {
     // Where the wire name is allowed to appear.
     enum class scope {
         template_tag,  // public: referenced from template/
-        legacy,        // still available to custom templates; shipped builds now use JSON
         embedded,      // only inside inja strings embedded in src/codegen/
         internal,      // plain snake_case JSON key, never visible to templates
     };
@@ -63,27 +62,9 @@ namespace picker::codegen::tags {
     X(config_model_id, "__CONFIG_MODEL_ID__", meta, string, template_tag, \
       "Identity of the generated model and its single `.xscfg` database.", \
       "生成模型及其唯一 `.xscfg` 配置数据库的身份标识。") \
-    X(generator_picker_path, "__GENERATOR_PICKER_PATH__", meta, path, legacy, \
-      "Absolute path of the picker executable used by the generated Makefile.", \
-      "生成 Makefile 中调用的 picker 可执行文件绝对路径。") \
-    X(generator_template_path, "__GENERATOR_TEMPLATE_PATH__", meta, path, legacy, \
-      "Absolute path of the template directory used for this export.", \
-      "本次导出使用的模板目录绝对路径。") \
     X(simulator, "__SIMULATOR__", build, enumeration, template_tag, \
       "Selected simulator: `verilator`, `vcs`, `uvs` or `gsim`.", \
       "所选模拟器：`verilator`、`vcs`、`uvs` 或 `gsim`。") \
-    X(target_language, "__TARGET_LANGUAGE__", build, enumeration, legacy, \
-      "Language of the generated host project.", \
-      "生成宿主工程的目标语言。") \
-    X(vflag, "__VFLAG__", build, string, legacy, \
-      "Simulator flags forwarded to the generated build.", \
-      "传给生成工程构建的模拟器参数。") \
-    X(cflag, "__CFLAG__", build, string, legacy, \
-      "C/C++ compiler flags forwarded to the generated build.", \
-      "传给生成工程构建的 C/C++ 编译参数。") \
-    X(build_threads, "__BUILD_THREADS__", build, string, legacy, \
-      "Parallel build job count, or a shell expression when the option is unset.", \
-      "并行构建任务数；未指定时是探测 CPU 核数的 shell 表达式。") \
     X(filelist, "__FILELIST__", build, string, template_tag, \
       "Content of the generated RTL filelist.", \
       "生成的 RTL filelist 内容。") \
@@ -99,15 +80,6 @@ namespace picker::codegen::tags {
     X(verdi_mode, "__VERDI_MODE__", build, enumeration, template_tag, \
       "Verdi integration mode: `legacy` or `modern`.", \
       "Verdi 集成模式：`legacy` 或 `modern`。") \
-    X(verbose, "__VERBOSE__", build, onoff, legacy, \
-      "Keep intermediate build files and print build details.", \
-      "保留中间构建文件并输出详细构建信息。") \
-    X(example, "__EXAMPLE__", build, onoff, legacy, \
-      "Generate and run the language example after building.", \
-      "构建后生成并运行目标语言示例。") \
-    X(checkpoints, "__CHECKPOINTS__", build, onoff, legacy, \
-      "Enable simulator save/restore support.", \
-      "启用模拟器存档/恢复（checkpoint）支持。") \
     X(has_vpi_views, "__HAS_VPI_VIEWS__", feature, boolean, template_tag, \
       "VPI is enabled; gates VPI build flags and generated view APIs.", \
       "是否启用 VPI；同时控制 VPI 构建开关和生成的视图接口。") \
@@ -129,27 +101,6 @@ namespace picker::codegen::tags {
     X(rw_type, "__RW_TYPE__", feature, enumeration, template_tag, \
       "Signal access mode: `DPI` or `MEM_DIRECT`.", \
       "信号访问模式：`DPI` 或 `MEM_DIRECT`。") \
-    X(xspcomm_lib, "__XSPCOMM_LIB__", dependency, path, legacy, \
-      "Directory containing the xspcomm shared library.", \
-      "xspcomm 动态库所在目录。") \
-    X(xspcomm_include, "__XSPCOMM_INCLUDE__", dependency, path, legacy, \
-      "xspcomm C++ include directory.", \
-      "xspcomm C++ 头文件目录。") \
-    X(xspcomm_jar, "__XSPCOMM_JAR__", dependency, path, legacy, \
-      "xspcomm Java/Scala jar path.", \
-      "xspcomm 的 Java/Scala jar 路径。") \
-    X(xspcomm_python, "__XSPCOMM_PYTHON__", dependency, path, legacy, \
-      "xspcomm Python package path.", \
-      "xspcomm 的 Python 包路径。") \
-    X(xspcomm_lua, "__XSPCOMM_LUA__", dependency, path, legacy, \
-      "xspcomm Lua module path.", \
-      "xspcomm 的 Lua 模块路径。") \
-    X(xspcomm_golang, "__XSPCOMM_GOLANG__", dependency, path, legacy, \
-      "xspcomm Go package path.", \
-      "xspcomm 的 Go 包路径。") \
-    X(copy_xspcomm_lib, "__COPY_XSPCOMM_LIB__", dependency, boolean, legacy, \
-      "Copy the xspcomm library and headers into the generated project.", \
-      "是否把 xspcomm 库和头文件复制到生成工程中。") \
     X(module_external_pins, "__MODULE_EXTERNAL_PINS__", data, list, template_tag, \
       "Exported external pins with name, direction, bounds and native name.", \
       "导出的外部端口列表，包含名字、方向、位宽范围和 native 名字。") \
@@ -218,10 +169,7 @@ namespace picker::codegen::tags {
       "来自 `DUMPVARS_OPTION` 环境变量的额外 `$dumpvars` 参数。") \
     X(signal_tree, "signal_tree", meta, json, internal, \
       "Serialized signal tree read back to populate the configuration database.", \
-      "序列化信号树，供生成配置数据库时回读。") \
-    X(single_config_database, "single_config_database", meta, boolean, internal, \
-      "Marks renders that use the single `.xscfg` database and suppress legacy sidecars.", \
-      "标记使用单一 `.xscfg` 数据库的渲染，并抑制旧的 sidecar 文件。")
+      "序列化信号树，供生成配置数据库时回读。")
 
     // Typed names used by producers: data[tags::top_module_name] = ...;
 #define PICKER_DECLARE_TAG(id, wire, ...) inline constexpr auto id = wire;

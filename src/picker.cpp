@@ -306,6 +306,17 @@ int show_xcom_lib_location()
 
 namespace {
 
+    void require_template_files(const std::filesystem::path &directory,
+                                std::initializer_list<std::filesystem::path> files)
+    {
+        for (const auto &file : files) {
+            const auto path = directory / file;
+            if (!std::filesystem::is_regular_file(path)) {
+                PK_FATAL("Missing required template: %s", path.c_str());
+            }
+        }
+    }
+
     std::vector<std::string> split_cli_tokens(const std::string &text)
     {
         std::vector<std::string> tokens;
@@ -721,14 +732,27 @@ int main(int argc, char **argv)
     // subcommand export
     if (app.get_subcommand_ptr("export")->parsed()) {
 
-        if (export_opts.source_dir.ends_with("/mem_direct")) {
+        auto templates = std::filesystem::path(export_opts.source_dir).lexically_normal();
+        if (templates.filename().empty()) templates = templates.parent_path();
+        std::string sdk_error;
+        if (picker::get_xcomm_lib("lib", sdk_error).empty()) { PK_FATAL("%s", sdk_error.c_str()); }
+        if (templates.filename() == "mem_direct") {
             if (export_opts.file.empty() || export_opts.source_module_name_list.empty())
                 PK_FATAL("Address export requires a generated header and --sname");
+            require_template_files(templates, {"probe.ninja", "gen_addr.hpp", "gen_addr.cpp"});
             const auto db = std::filesystem::path(export_opts.target_dir).parent_path() /
                             (export_opts.source_module_name_list.front() + ".xscfg");
             try { picker::build::generate_offsets(export_opts, db); }
             catch (const std::exception &e) { PK_FATAL("%s", e.what()); }
             return 0;
+        }
+
+        require_template_files(templates, {"lib/dut.ninja", "lib/config.ninja", export_opts.language + "/build.ninja",
+                                           "lib/rules/compile_link.ninja", "lib/rules/simulators/" + export_opts.sim + ".ninja"});
+        if (export_opts.rw_type == picker::SignalAccessType::MEM_DIRECT)
+            require_template_files(templates, {"lib/rules/offsets.ninja", "mem_direct/gen_addr.hpp", "mem_direct/gen_addr.cpp"});
+        if (export_opts.language == "python" && picker::get_xcomm_lib("python/xspcomm", sdk_error).empty()) {
+            PK_FATAL("%s", sdk_error.c_str());
         }
 
         std::vector<picker::sv_module_define> sv_module_result; // sv signal pins
@@ -763,23 +787,9 @@ int main(int argc, char **argv)
             };
         func_map[export_opts.language](export_opts, sv_pin_result, internal_signal_result, signal_tree_json);
 
-        const bool ninja_project = std::filesystem::is_regular_file(std::filesystem::path(export_opts.target_dir) / "dut.ninja");
-        if (!ninja_project && picker::codegen::has_build_config(std::filesystem::path(export_opts.target_dir) / "rules")) {
-            // A custom tree from an earlier release supplies its own configurator.
-            // Defer executing its code until the user actually starts a build.
-            const std::filesystem::path dir(export_opts.target_dir);
-            const std::string script = std::filesystem::exists(dir / "rules/configure.py") ?
-                "rules/configure.py" : "rules/configure_project.py";
-            picker::build::write_changed(dir / "build.ninja", "rule bootstrap\n  command = python3 -B " + script +
-                " export\n  generator = 1\nbuild build.ninja | build/configured: bootstrap " + script +
-                "\nbuild release compile package test coverage: phony\ndefault release\n");
-        }
-
         if (export_opts.autobuild) {
             const auto jobs = std::to_string(export_opts.build_threads ? export_opts.build_threads : picker::build::cpu_count());
-            const int result = ninja_project ? run_in_directory(export_opts.target_dir, {"ninja", "-j", jobs.c_str()})
-                                             : run_in_directory(export_opts.target_dir, {"make"});
-            if (result != 0) {
+            if (run_in_directory(export_opts.target_dir, {"ninja", "-j", jobs.c_str()}) != 0) {
                 PK_MESSAGE("Build failed");
                 exit(1);
             }

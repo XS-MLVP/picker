@@ -20,6 +20,8 @@ To use a different Python package name, such as `Arithmetic`, add `--tname Arith
 
 Picker generates one `build.ninja`. With `--autobuild false` you can run `ninja -t targets` immediately. The first build locates the tools and translates the RTL. Picker then updates the same manifest with the discovered files and Ninja reloads it.
 
+`--sdir` (also `--source_dir`) accepts a custom copy of the current `template/` layout. Edit `lib/dut.ninja` for shared DUT rules and `<language>/build.ninja` for binding rules.
+
 | What to change in a Python export | File |
 | --- | --- |
 | Local settings including `jobs`, `cxx`, `cxxflags`, `ldlibs`, `opt_fast` and `simflags` | `config.ninja` |

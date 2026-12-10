@@ -11,12 +11,12 @@
 | `src/codegen/` | 整理解析结果，生成模板数据 |
 | `include/codegen/render_tags.hpp` | 模板渲染变量的唯一声明处 |
 | `template/lib/` | 模拟器包装和构建配置 |
-| `template/<语言>/` | 每个语言包都有自己的接口、示例、`build.ninja` 和 `inputs.json`。例如，修改 Python 扩展的链接或测试命令只需编辑 `template/python/build.ninja`。 |
+| `template/<语言>/` | 语言接口、示例和 `build.ninja`。修改 Python 扩展的链接或测试命令时，编辑 `template/python/build.ninja`。 |
 | `test/` | 单元测试、导出集成测试和发布脚本测试 |
 | `example/` | 可运行的设计与测试示例 |
 | `doc/zh/`、`doc/en/` | 中英文文档 |
 
-修改生成的源码时，编辑源码模板并重新导出示例。构建命令直接写原生 Ninja，包需要的输入用 JSON 声明。`rules/configure.py` 读取导出参数，`rules/compile_link.ninja` 定义编译和链接命令。`dependence/` 下的库各自维护，修改依赖时在其仓库单独提交。
+修改生成的源码时，编辑源码模板并重新导出示例。`--sdir` 指定的自定义模板采用与 `template/` 相同的目录布局。构建命令和打包输入直接写在 Ninja 文件中。Picker 把导出参数和发现的文件写入顶层 `build.ninja`。`dependence/` 下的库各自维护，修改依赖时在其仓库单独提交。
 
 ## 模板变量
 
