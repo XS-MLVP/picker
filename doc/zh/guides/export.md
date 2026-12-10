@@ -6,11 +6,11 @@
 
 ```sh
 picker export example/Adder/Adder.v --sname Adder --lang python \
-    --sim verilator --tdir build/Adder --autobuild false
+    --sim verilator --tdir build/Adder -j 4 --autobuild false
 ninja -C build/Adder -j4
 ```
 
-`--sname` 选择 RTL 中的顶层模块。`--tdir` 指定生成目录，`--autobuild false` 让生成和编译分两步执行。保留默认的自动构建时，Picker 会在生成完成后直接编译。
+`--sname` 选择顶层模块，`--tdir` 指定一个**尚不存在**的输出目录。`--autobuild false` 只生成工程；`ninja -C build/Adder` 编译指定目录中的工程。成功后再运行一次，应看到 `no work to do`，表示无需重新编译。想用一条命令完成时，省略 `--autobuild false`，Picker 会自动调用 Ninja。
 
 构建导出的工程需要 Ninja 1.10+、Picker、所选模拟器和目标语言工具链。Verilator 内部用 GNU Make 编译它生成的 C++，输出路径不能含空白字符。相对的 `--tdir` 按当前工作目录解析。
 
@@ -18,7 +18,7 @@ ninja -C build/Adder -j4
 
 ### 增量构建
 
-Picker 集中生成一个 `build.ninja`。使用 `--autobuild false` 导出后即可运行 `ninja -t targets`。首次构建才定位工具并翻译 RTL。Picker 根据实际产物更新同一份清单，Ninja 随后重新读取构建图。
+Picker 生成一份顶层 `build.ninja`，导出后即可用 `ninja -C build/Adder -t targets` 查看有哪些构建目标。首次构建时会定位工具、编译 RTL，随后 Picker 把仿真器生成的源文件写回同一份清单。
 
 `--sdir`（别名 `--source_dir`）接受按当前 `template/` 布局组织的自定义模板。DUT 公共规则在 `lib/dut.ninja`，语言绑定规则在 `<语言>/build.ninja`。
 
@@ -64,7 +64,7 @@ top.sv
 ```sh
 picker export --fs example/MultiFileRTL/design.f \
     --sname MultiFileRTLTop --lang python --sim verilator \
-    --tdir build/MultiFileRTLTop --autobuild false
+    --tdir build/MultiFileRTLTop -j 4 --autobuild false
 ninja -C build/MultiFileRTLTop -j4
 ```
 

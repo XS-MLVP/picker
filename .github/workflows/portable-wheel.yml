@@ -77,7 +77,7 @@ jobs:
         with:
           name: ${{ inputs.artifact-name }}-${{ matrix.arch }}
           path: dist
-      - name: Fetch the released runtime and SWIG for integration checks
+      - name: Fetch the released runtime and build tools for offline integration checks
         if: inputs.xcomm-version != ''
         env:
           GH_TOKEN: ${{ github.token }}
@@ -88,7 +88,8 @@ jobs:
           gh release download "v${XCOMM_VERSION}" -R XS-MLVP/xcomm \
             --pattern "uc_xcomm-*_${ARCH}.whl" --dir dependencies
           python3 -m pip download --only-binary=:all: --no-deps \
-            --dest dependencies 'swig>=4.2.1,<5'
+            --implementation py --abi none --platform "manylinux2014_${ARCH}" \
+            --dest dependencies 'swig>=4.2.1,<5' 'ninja>=1.10'
       - name: Install and exercise the same wheel on the target platform
         env:
           TEST_IMAGE: ${{ matrix.image }}

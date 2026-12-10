@@ -2,11 +2,11 @@
 
 This tutorial exports a 128-bit adder as a Python module. You will calculate `2 + 3 + 1`, then check carry and overflow with a repeatable test script.
 
-Before starting, complete [installation](../guides/installation.md) and prepare Picker, Verilator, SWIG, and Python.
+Complete [installation](../guides/installation.md) and keep the same terminal and Python environment open. If you already saw `sum=6, cout=0` in the README, use that `Adder` package for step 3.
 
 ## 1. Get the adder
 
-Clone the repository and enter its root directory. If you already have a checkout, enter that directory:
+Start in the checkout containing `example/Adder/Adder.v`. If you installed from source, you already have it. Only clone the repository if you installed a release and need the examples:
 
 ```sh
 git clone https://github.com/XS-MLVP/picker.git
@@ -26,15 +26,16 @@ The module computes `assign {cout, sum} = a + b + cin;`. It is a combinational c
 
 ## 2. Export and compile
 
-Run these commands from the repository root:
+From the repository root, run this once with a new output directory:
 
 ```sh
 picker export example/Adder/Adder.v --sname Adder --lang python \
-    --sim verilator --tdir build/docs-adder/Adder --autobuild false
-ninja -C build/docs-adder/Adder -j4
+    --sim verilator --tdir build/docs-adder/Adder -j 2
 ```
 
-The first command selects the `Adder` module and generates a project in `build/docs-adder/Adder`. The second compiles the RTL and Python interface. After compilation, the `Adder` directory is an importable Python package.
+Picker selects the `Adder` module, writes the project to `build/docs-adder/Adder` and calls Ninja to compile it. `-j 2` limits parallel compilation. When the build finishes, `Adder` is an importable Python package.
+
+If compilation fails, fix the first error, then run `ninja -C build/docs-adder/Adder -j2` from the repository root. `-C` tells Ninja which project to build. This reuses completed work; you do not need to export again. See [troubleshooting](../reference/troubleshooting.md) for missing tools or headers.
 
 ## 3. Calculate a sum
 
@@ -53,11 +54,10 @@ print(f"sum={dut.sum.value}, cout={dut.cout.value}")
 dut.Finish()
 ```
 
-Run the script from the package's parent directory:
+Run the script from the repository root. Python finds `Adder` next to `check.py`:
 
 ```sh
-cd build/docs-adder
-python3 check.py
+python3 build/docs-adder/check.py
 ```
 
 The output should include:
@@ -96,7 +96,7 @@ finally:
     dut.Finish()
 ```
 
-Run `python3 check.py` again. The output should include:
+Run `python3 build/docs-adder/check.py` again. The output should include:
 
 ```text
 sum=6, cout=0

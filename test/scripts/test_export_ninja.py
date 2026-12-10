@@ -192,6 +192,17 @@ sidecar = Path(str(lib) + suffix); sidecar.mkdir(exist_ok=True)
                 self.assertIn(str(directory / missing), result)
                 self.assertFalse(self.project.exists())
 
+    def test_resume_autobuild_without_ninja(self):
+        empty_path = {**os.environ, 'PATH': str(self.base / 'no-tools')}
+        result = self.command([PICKER, 'export', ROOT / 'example/Adder/Adder.v', '--sname', 'Adder',
+                               '--sdir', ROOT / 'template', '--tdir', self.project, '-j', '2'],
+                              self.base, env=empty_path, success=False)
+        self.assertIn('Cannot find ninja on PATH', result)
+        self.assertIn(f'ninja -C {self.project} -j2', result)
+        self.assertTrue((self.project / 'build.ninja').is_file())
+        self.command(['ninja', '-j2', 'package'])
+        self.assertIn('no work to do', self.command(['ninja', '-j2']))
+
     def test_gsim_generated_sources(self):
         fir = self.base / 'Sum.fir'
         fir.write_text('circuit Sum :\n  module Sum :\n    input a : UInt<8>\n    output b : UInt<8>\n    b <= a\n')

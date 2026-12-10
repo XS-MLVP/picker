@@ -4,6 +4,7 @@
 #include <cerrno>
 #include <cctype>
 #include <cstdio>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -192,11 +193,29 @@ Words sdk_files(const fs::path &root, const fs::path &dest, std::ostream &graph,
 
 unsigned cpu_count()
 {
+    unsigned count = std::max(1u, std::thread::hardware_concurrency());
 #ifdef __linux__
     cpu_set_t cpus;
-    if (sched_getaffinity(0, sizeof(cpus), &cpus) == 0) return CPU_COUNT(&cpus);
+    if (sched_getaffinity(0, sizeof(cpus), &cpus) == 0) count = std::max(1, CPU_COUNT(&cpus));
+
+    // A container may have affinity to every host CPU but a much smaller CPU quota.
+    // In cgroup v2 the tightest numeric cpu.max on the path to the root wins.
+    std::ifstream membership("/proc/self/cgroup");
+    for (std::string line; std::getline(membership, line);) {
+        if (!line.starts_with("0::/")) continue;
+        auto group = fs::path(line.substr(3)).lexically_normal();
+        for (;;) {
+            std::ifstream limit(fs::path("/sys/fs/cgroup") / group.relative_path() / "cpu.max");
+            uint64_t quota, period;
+            if (limit >> quota >> period && quota && period)
+                count = std::min<uint64_t>(count, 1 + (quota - 1) / period);
+            if (group == group.root_path()) break;
+            group = group.parent_path();
+        }
+        break;
+    }
 #endif
-    return std::max(1u, std::thread::hardware_concurrency());
+    return count;
 }
 
 std::string Options::get(const std::string &key, const std::string &fallback) const

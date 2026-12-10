@@ -98,7 +98,8 @@ namespace {
         std::string program = o.get("simulator", l.sim);
         if (program == "gsim") program = env("GSIM_EXECUTABLE", program);
         auto tool = executable(program);
-        if (tool.empty()) throw std::runtime_error(program + " not found on PATH");
+        if (tool.empty())
+            throw std::runtime_error("Cannot run simulator '" + program + "'. Add it to PATH or set simulator in config.ninja to its executable path.");
         out << variable(l.sim, arguments({tool.string()})) << variable("simulator_file", value(tool.string()))
             << variable("sim_path", arguments({tool.parent_path().string()}) + ":\"$$PATH\"");
         Words switches, defines, sim_env;

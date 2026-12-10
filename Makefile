@@ -18,8 +18,8 @@ init:
 	@bash scripts/init.sh
 	
 build:
-	cmake . -Bbuild -DCMAKE_BUILD_TYPE=Release -DCMAKE_BUILD_PARALLEL=$(NPROC) $(ARGS)
-	cd build && $(MAKE) -j$(NPROC)
+	cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_BUILD_PARALLEL=$(NPROC) $(ARGS)
+	cmake --build build --parallel $(NPROC)
 
 clean_build:
 	rm -rf build
@@ -27,26 +27,26 @@ clean_build:
 rebuild: clean_build build
 
 install: build
-	cd build && $(MAKE) install
+	cmake --install build
 
 appimage: init
 	rm -rf AppDir
 # Reuse existing build if present; otherwise configure and build
-	@if [ ! -d build ]; then \
+	@if [ ! -f build/CMakeCache.txt ]; then \
 		cmake -DCMAKE_INSTALL_PREFIX=/usr . -Bbuild -DCMAKE_BUILD_TYPE=Release -DCMAKE_BUILD_PARALLEL=$(NPROC) $(ARGS); \
-		cd build && $(MAKE) -j$(NPROC); \
 	else \
 		echo "Using existing build directory for AppImage"; \
 	fi
+	cmake --build build --parallel $(NPROC)
 # Install into AppDir
-	cd build && $(MAKE) install DESTDIR=`pwd`/../AppDir
+	DESTDIR="$(CURDIR)/AppDir" cmake --install build
 # Pack Final AppImage
 	linuxdeploy --appdir AppDir/ --output appimage  --desktop-file src/appimage/picker.desktop --icon-file src/appimage/logo256.png
 
 test: build
 	./build/bin/picker -h
 	./build/bin/picker pack -h
-	./build/bin/picker exports -h
+	./build/bin/picker export -h
 
 test_all:
 	rm -rf output
@@ -92,7 +92,5 @@ tests:
 smoke_tests:
 	$(MAKE) -C test smoke
 
-unit_tests:
-	cmake . -Bbuild -DCMAKE_BUILD_TYPE=Release -DCMAKE_BUILD_PARALLEL=$(NPROC) $(ARGS)
-	cd build && $(MAKE) -j$(NPROC)
+unit_tests: build
 	cd build && ctest --output-on-failure -j$(NPROC)

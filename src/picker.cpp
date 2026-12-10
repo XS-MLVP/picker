@@ -541,7 +541,11 @@ namespace {
                 _exit(127);
             }
             execvp(argv[0], argv.data());
-            PK_OUTPUT(stderr, "Failed to execute %s: %s\n", argv[0], std::strerror(errno));
+            if (errno == ENOENT) {
+                PK_OUTPUT(stderr, "Cannot find %s on PATH. Install Ninja 1.10 or newer to build the exported project.\n", argv[0]);
+            } else {
+                PK_OUTPUT(stderr, "Failed to execute %s: %s\n", argv[0], std::strerror(errno));
+            }
             _exit(127);
         }
         int status = 0;
@@ -732,6 +736,7 @@ int main(int argc, char **argv)
     // subcommand export
     if (app.get_subcommand_ptr("export")->parsed()) {
 
+        if (export_opts.source_dir.empty()) { PK_FATAL("Cannot find Picker templates. Install them or pass --sdir <template-directory>."); }
         auto templates = std::filesystem::path(export_opts.source_dir).lexically_normal();
         if (templates.filename().empty()) templates = templates.parent_path();
         std::string sdk_error;
@@ -787,16 +792,21 @@ int main(int argc, char **argv)
             };
         func_map[export_opts.language](export_opts, sv_pin_result, internal_signal_result, signal_tree_json);
 
+        const auto jobs = std::to_string(export_opts.build_threads ? export_opts.build_threads : picker::build::cpu_count());
+        const auto build_command = "ninja -C " + picker::build::shell_arg(export_opts.target_dir) + " -j" + jobs;
         if (export_opts.autobuild) {
-            const auto jobs = std::to_string(export_opts.build_threads ? export_opts.build_threads : picker::build::cpu_count());
             if (run_in_directory(export_opts.target_dir, {"ninja", "-j", jobs.c_str()}) != 0) {
-                PK_MESSAGE("Build failed");
-                exit(1);
+                PK_ERROR("Build failed. After fixing the error above, resume with:\n  %s", build_command.c_str());
+                return 1;
             }
+            PK_MESSAGE("Build complete: %s", export_opts.target_dir.c_str());
+        } else {
+            PK_MESSAGE("Project generated. To build it, run:\n  %s", build_command.c_str());
         }
         // subcommand pack
     } else if (app.get_subcommand_ptr("pack")->parsed()) {
 
+        if (picker::get_template_path().empty()) { PK_FATAL("Cannot find the installed Picker templates for pack."); }
         // Validate every user-supplied name before any filesystem change. The
         // CLI checks already reject bad -n/-r values while parsing; repeating
         // the check here also covers empty vector elements, which CLI11 skips.

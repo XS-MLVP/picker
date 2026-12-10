@@ -7,6 +7,10 @@ interpreter = "$${VIRTUAL_ENV:+$${VIRTUAL_ENV}/bin/}python3"
 simulator = $sim
 pch = auto
 
+# Verilator's model build uses the job count from picker export -j.
+# Uncomment to override it here; use ninja -j2 for the outer build.
+# jobs = 2
+
 # Extra compile flags, link flags before -o, and extra libraries after model
 # libraries. Keep libraries in ldlibs (not cxxflags) so they are only used at link.
 cxxflags =

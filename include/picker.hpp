@@ -533,13 +533,8 @@ inline std::string get_template_path()
         return appimage::get_template_path();
     }
     auto path = get_executable_path();
-    auto tmp  = get_target_path_from(path, {"../../../template",                // 1. search in source dir (for dev)
-                                            "./template",                       // 2. search in current dir
-                                            "../../share/picker/template",      // 3. search in share dir (for install)
-                                            "/usr/local/share/picker/template", // 4. search in /usr/local/share
-                                            "/etc/picker/template"});           // 5. search in /etc
-    if (!tmp.empty()) { return tmp; }
-    PK_FATAL("template not found, please check the installation or manually set the source dir path");
+    return get_target_path_from(path, {"../../../template", "./template", "../../share/picker/template",
+                                       "/usr/local/share/picker/template", "/etc/picker/template"});
 }
 inline std::string extract_name(const std::string &input, char delimiter, int isFirst)
 {
