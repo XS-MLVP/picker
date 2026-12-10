@@ -16,9 +16,8 @@ ldlibs =
 # Extra options passed to the simulator during model translation.
 simflags =
 
-# Optimization tiers for simulator-generated C++ units. The generated graph
-# assigns each unit to one tier. dut_base.cpp uses opt_fast; address probes
-# use the ordinary compile flags so model optimization does not slow the probes.
+# These optimization flags come after cxxflags. To debug fast model units and
+# dut_base.cpp, set opt_fast = -O0 here. Address probes use cxxflags alone.
 opt_fast = -O3
 opt_slow = -O0
 opt_global = -O3
