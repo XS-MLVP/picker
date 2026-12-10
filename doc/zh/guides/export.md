@@ -7,40 +7,39 @@
 ```sh
 picker export example/Adder/Adder.v --sname Adder --lang python \
     --sim verilator --tdir build/Adder --autobuild false
-make -C build/Adder -j4
+ninja -C build/Adder -j4
 ```
 
 `--sname` 选择 RTL 中的顶层模块。`--tdir` 指定生成目录，`--autobuild false` 让生成和编译分两步执行。保留默认的自动构建时，Picker 会在生成完成后直接编译。
 
-生成的工程以 GNU Make 为入口，用 Ninja 执行编译。构建时需要 Ninja 1.10+、Python 3.8+、所选模拟器和目标语言工具链。Verilator 要求输出路径不含空白字符，相对的 `--tdir` 按当前工作目录解析。
+构建导出的工程需要 Ninja 1.10+、Picker、所选模拟器和目标语言工具链。Verilator 内部用 GNU Make 编译它生成的 C++，输出路径不能含空白字符。相对的 `--tdir` 按当前工作目录解析。
 
 如果希望 Python 包使用另一个名字，例如 `Arithmetic`，添加 `--tname Arithmetic`，并将输出目录改成 `build/Arithmetic`。对应的类名为 `DUTArithmetic`。
 
 ### 增量构建
 
-Picker 渲染 DUT 源码，把本次导出参数写入 `rules/project.json`。语言包的 `inputs.json` 是普通 JSON，`build.ninja` 是原生 Ninja，两者都原样复制。Python 读配置生成顶层 `build.ninja`，即使用 `--autobuild false` 也能立即查看；这一步不需要模拟器。
+Picker 集中生成一个 `build.ninja`。使用 `--autobuild false` 导出后即可运行 `ninja -t targets`。首次构建才定位工具并翻译 RTL。Picker 根据实际产物更新同一份清单，Ninja 随后重新读取构建图。
 
 | 在 Python 导出工程里想改什么 | 改哪个文件 |
 | --- | --- |
-| 导出参数和 Make 默认并行数，例如 `jobs`、`cflags`、`vflags`、`copy_sdk` | `rules/project.json` |
-| 编译器、链接和优化参数，例如 `cxx`、`ldlibs`、`opt_fast` | `config.ninja` |
-| Python 包需要哪些 SDK 文件 | `python/inputs.json` |
+| 本地参数，例如 `jobs`、`cxx`、`cxxflags`、`ldlibs`、`opt_fast`、`simflags` | `config.ninja` |
+| Python 包需要哪些 SDK 文件 | `python/build.ninja` |
 | SWIG、扩展链接、打包或测试的启动命令 | `python/build.ninja` |
 | 测试示例的内容 | `python/example.py` |
 
-导出工程只带所选模拟器（例如 `rules/simulators/verilator.ninja`）和平台的规则。选用 `mem_direct` 时，`rules/offsets.ninja` 负责生成信号偏移库。模拟器生成代码后，`rules/inputs.ninja` 列出模型源码、探针目标文件和要复制的 SDK 文件。更换顶层模块、语言、模拟器或信号访问模式时请重新导出，这些选项也会改变源码。
+导出工程只带所选语言、模拟器和平台的规则。使用 `--rw mem_direct` 时，Picker 读取 Verilator 的根头文件和已有的 trace 源码，为每个 `mem_direct/offsets_*.cpp` 登记独立编译规则。Ninja 链接并运行探针，将偏移写入 `<top>.xscfg`。更换顶层模块、语言、模拟器或信号访问模式时请重新导出，这些选项也会改变源码。
 
 ```sh
-make -C build/Adder -j4          # 编译和打包，共用一个并行度
-make -C build/Adder test         # 运行目标语言示例，失败时返回非零状态
+ninja -C build/Adder -j4         # 编译和打包
+ninja -C build/Adder test        # 运行目标语言示例
 ninja -C build/Adder -t query _UT_Adder.so package  # 查看 Python 扩展的输入和打包所需文件
 ninja -C build/Adder -n -d explain
 ninja -C build/Adder -t commands compile  # 查看展开后的模拟器、编译和链接命令
 ```
 
-`make compile` 编译模型并为 `mem_direct` 计算地址。`make release` 还会编译绑定并按 `--cp_lib` 设置打包。导出时使用 `-e`，或运行 `make EXAMPLE=ON`，可在打包时运行示例。导出目录保留构建文件和缓存，直接重跑即可增量编译。`make clean` 清理构建缓存。`build/.ninja_log` 记录每次 C++ 编译的起止时间，包括 Verilator 模型和地址生成器的各个源文件。
+`ninja compile` 编译模型并计算原生信号偏移。`ninja release` 还会编译绑定并按 `--cp_lib` 设置打包。导出时使用 `-e` 可在打包后运行示例。`ninja -t clean` 清理 Ninja 的构建产物。Picker 的 `--build-threads N` 设置自动构建和 Verilator 内部编译的并行度。手动构建时，`ninja -jN` 控制 Ninja 的并行度，`config.ninja` 中的 `jobs = N` 控制 Verilator 的并行度。
 
-在导出目录执行以下命令，可以看到最慢的十次 C++ 编译，单位为毫秒。同一日志用 `build/model.json` 记录模型生成，用 `build/addresses.json` 记录地址分片生成，用库或可执行文件名记录链接。并行命令的时间可能重叠。
+在导出目录执行以下命令，可以看到 Ninja 中最慢的十次目标文件编译，单位为毫秒。Verilator 模型的编译时间统一记在 `build/libDPI<top>.a` 下。
 
 ```sh
 awk -F '\t' '$4 ~ /\.o$/ {print $2 - $1, $4}' build/.ninja_log | sort -nr | head
@@ -64,7 +63,7 @@ top.sv
 picker export --fs example/MultiFileRTL/design.f \
     --sname MultiFileRTLTop --lang python --sim verilator \
     --tdir build/MultiFileRTLTop --autobuild false
-make -C build/MultiFileRTLTop -j4
+ninja -C build/MultiFileRTLTop -j4
 ```
 
 文件列表支持嵌套 `-f` / `-F`、`+incdir+` 和 `+define+`。将工程使用的包含目录和宏定义写入列表，让解析和模拟器编译使用同一组输入。

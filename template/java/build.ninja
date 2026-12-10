@@ -1,6 +1,10 @@
 # The JAR includes Java classes, JNI libraries and the signal database.
-# Edit java/example.java to change the com.ut.example class run by `make test`.
+# Edit java/example.java to change the com.ut.example class run by `ninja test`.
 native_dir = build/jvm
+sdk_subdir = java/xspcomm-java.jar
+binding_sdk = $sdk_root/$sdk_subdir
+jni = 1
+dpi_dir = build/binding
 signal_database = build/jvm-config.bin
 jni_library = $native_dir/libUT_$top.$jni_suffix
 java_sources = build/binding/java-sources.zip
@@ -15,7 +19,7 @@ rule swig_jvm
   deps = gcc
   description = SWIG $in
 build build/binding/wrapper.cpp | $java_sources: swig_jvm java/dut.i | dut_base.hpp binding-dpi-headers
-build build/binding/wrapper.o: cxx build/binding/wrapper.cpp || build/model.json
+build build/binding/wrapper.o: cxx build/binding/wrapper.cpp || $rtl
   extra = -Ibuild/jvm -Ibuild/binding -DENABLE_XCOROUTINE=true $jni_includes
 build $jni_library: shared build/binding/wrapper.o | binding-libs link-inputs
   libs = -Lbuild/jvm -lUT$top $binding_runtime_flags

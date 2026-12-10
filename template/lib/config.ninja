@@ -1,11 +1,11 @@
-# User-editable settings for this export. Picker's export-time -C and -V options
-# are saved separately in rules/project.json and combined with these values.
-# Ninja hashes expanded commands, so changing a flag rebuilds only affected edges.
+# Local overrides for this export. Ninja tracks these when you rebuild.
 
-# Tools used by generated compile/archive edges and the helper scripts.
+# Tools used to compile and package the DUT.
 cxx = c++
 ar = ar
-python = python3
+interpreter = "$${VIRTUAL_ENV:+$${VIRTUAL_ENV}/bin/}python3"
+simulator = $sim
+pch = auto
 
 # Extra compile flags, link flags before -o, and extra libraries after model
 # libraries. Keep libraries in ldlibs (not cxxflags) so they are only used at link.

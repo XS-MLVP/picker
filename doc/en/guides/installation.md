@@ -8,7 +8,7 @@ The Python + Verilator examples require Picker, Verilator, SWIG, a C++ compiler,
 | --- | --- |
 | C++ compiler | C++20 support, such as GCC 11 or newer |
 | CMake, GNU Make, Git | Build Picker itself and fetch its dependencies |
-| Ninja 1.10+ | Build exported projects through their Make entry point |
+| Ninja 1.10+ | Build exported projects |
 | Python and development headers | Build Python extensions; use the same Python environment for compilation and execution |
 | SWIG | 4.2 or newer, for language bindings |
 | Verilator | 5.020 or newer, to compile RTL |

@@ -63,7 +63,7 @@ endmodule
         ast.parse((output / "python/dut.py").read_text())
         print("Runtime import, SWIG, RTL packing and Python DUT export passed")
         if os.environ.get("CHECK_PICKER_DUT") == "1":
-            subprocess.run(["make", "-C", str(output)], check=True)
+            subprocess.run(["ninja", "-C", str(output), "-j4"], check=True)
             subprocess.run([sys.executable, "-c", """
 from dut import DUTAdder
 

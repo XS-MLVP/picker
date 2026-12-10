@@ -27,6 +27,6 @@ rm -rf "${OUTDIR}"
 cp "${ROOT_DIR}/example/Adder/example.java" "${OUTDIR}/java/"
 
 blue "[export-java] Building generated Java project"
-make -C "${OUTDIR}" EXAMPLE=ON -j"$(nproc)"
+ninja -C "${OUTDIR}" -j"$(nproc)" test
 
 green "[export-java] OK"

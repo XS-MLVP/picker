@@ -22,7 +22,7 @@ Verilator 5.026 及更新版本下，定长 unpacked 数组端口在六种语言
 ```sh
 picker export example/Adder/Adder.v --sname Adder --lang python \
     --sim verilator --tdir build/docs-adder/Adder --autobuild false
-make -C build/docs-adder/Adder -j4
+ninja -C build/docs-adder/Adder -j4
 ```
 
 在生成包的父目录中创建测试，就可以通过端口名给输入赋值并检查输出。教程包含完整脚本和预期结果。

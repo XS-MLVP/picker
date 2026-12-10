@@ -9,7 +9,7 @@
 ```sh
 picker export example/InternalSignals/vpi.v --sname vpi --lang python \
     --sim verilator --vpi --tdir build/docs-internal/vpi --autobuild false
-make -C build/docs-internal/vpi -j4
+ninja -C build/docs-internal/vpi -j4
 ```
 
 `--vpi` 在模型中启用运行时信号查询。这个设计有一个时钟 `clk`，以及控制计数步长的内部信号 `_v2_base`。

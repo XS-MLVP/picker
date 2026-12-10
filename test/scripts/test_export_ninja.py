@@ -1,4 +1,4 @@
-"""End-to-end regression for the generated build, including its Make entry point."""
+"""End-to-end regression for exported Ninja projects."""
 import json
 import os
 from pathlib import Path
@@ -41,15 +41,15 @@ class NinjaExport(unittest.TestCase):
                       '--sdir', ROOT / 'template', '--lang', 'python', '-j', '2'], self.base)
         self.simulate(8)
         manifest = (self.project / 'build.ninja').read_text()
-        self.assertIn('include rules/simulators/verilator.ninja', manifest)
-        self.assertIn('include python/build.ninja', manifest)
+        self.assertIn('include dut.ninja', manifest)
         binding = (self.project / 'python/build.ninja').read_text()
         self.assertEqual(binding, (ROOT / 'template/python/build.ninja').read_text())
         self.assertIn('swig -c++ -python -interface _UT_Sum', self.command(['ninja', '-t', 'commands', '_UT_Sum.so']))
         self.assertIn('libUTSum.so', self.command(['ninja', '-t', 'query', 'binding-libs']))
-        source_list = self.project / 'rules/inputs.ninja'
-        self.assertIn('VSum.cpp', source_list.read_text())
-        self.assertFalse((self.project / 'rules/native.py').exists())
+        self.assertIn('-f VSum.mk', self.command(['ninja', '-t', 'commands', 'build/libDPISum.a']))
+        self.assertFalse((self.project / 'Makefile').exists())
+        self.assertFalse(list((self.project / 'rules').rglob('*.py')))
+        self.assertFalse(list(self.project.rglob('*.json')))
         self.assertFalse((self.project / 'rules/offsets.ninja').exists())
         self.assertEqual([p.name for p in (self.project / 'rules/simulators').iterdir()], ['verilator.ninja'])
         self.assertEqual(len(list((self.project / 'rules/platform').glob('*.ninja'))), 1)
@@ -59,20 +59,11 @@ class NinjaExport(unittest.TestCase):
         wrapper = self.project / 'build/binding/wrapper.o'
         compiled = wrapper.stat().st_mtime_ns
         header.write_text('`define DELTA 5\n')
-        self.command(['make', '-j2'])
+        self.command(['ninja', '-j2'])
         self.simulate(12)
         self.assertEqual(compiled, wrapper.stat().st_mtime_ns)
 
-        # Plain JSON edits also work through direct Ninja without re-exporting or calling Make.
-        project_file = self.project / 'rules/project.json'
-        options = json.loads(project_file.read_text())
-        options['cflags'] = '-DPROJECT_JSON_TEST=1'
-        project_file.write_text(json.dumps(options))
-        self.command(['ninja', '-j2'])
-        self.assertIn('-DPROJECT_JSON_TEST=1', self.command(['ninja', '-t', 'commands', 'build/dut_base.o']))
-        self.assertIn('no work to do', self.command(['ninja', '-j2']))
-
-        obj = next((self.project / 'build/obj/fast').glob('*.o'))
+        obj = next((self.project / 'build/DPISum').glob('*.o'))
         initial = obj.stat().st_mtime_ns
         config = self.project / 'config.ninja'
         config.write_text(config.read_text() + '\ncxxflags = -DNINJA_FLAG_TEST=1\n')
@@ -89,18 +80,19 @@ class NinjaExport(unittest.TestCase):
         self.simulate(12)
         self.assertFalse((self.project / 'xspcomm/xspcomm').exists())
 
-        self.command(['make', 'VERBOSE=ON', 'NPROC=2'])
+        config.write_text(config.read_text() + '\npackage_dir = UT_$top\n')
+        self.command(['ninja', '-j2'])
         self.assertIn('    UT_Sum/_UT_Sum.so\n', self.command(['ninja', '-t', 'query', 'package']))
         self.command([sys.executable, '-c', 'from UT_Sum import DUTSum; d=DUTSum(); d.Finish()'])
-        self.command(['make', 'NPROC=2'])
+        config.write_text(config.read_text() + '\npackage_dir = .\n')
+        self.command(['ninja', '-j2'])
         self.assertIn('    _UT_Sum.so\n', self.command(['ninja', '-t', 'query', 'package']))
 
         (self.project / 'python/example.py').write_text('raise SystemExit(42)\n')
-        self.command(['make', 'EXAMPLE=ON', 'NPROC=2'], success=False)
-        self.command(['make', 'clean'])
+        self.command(['ninja', '-j2', 'test'], success=False)
+        self.command(['ninja', '-t', 'clean'])
         self.assertTrue(config.is_file())
-        self.assertEqual(source_list.read_bytes(), (ROOT / 'template/lib/rules' / source_list.name).read_bytes())
-        self.command(['make', 'NPROC=2'])
+        self.command(['ninja', '-j2'])
         self.simulate(12)
         self.assertEqual(manifest, (self.project / 'build.ninja').read_text())
 
@@ -120,8 +112,8 @@ class NinjaExport(unittest.TestCase):
                 tool = tools / simulator
                 tool.write_text('#!/bin/sh\nexit 7\n')
                 tool.chmod(0o755)
-                self.command(['ninja', 'build/model.json'], env=env, success=False)
-                self.assertFalse((self.project / 'build/model.json').exists())
+                self.command(['ninja', 'build/libDPIAdder.so'], env=env, success=False)
+                self.assertFalse((self.project / 'build/libDPIAdder.so').exists())
                 tool.write_text('''#!/usr/bin/env python3
 from pathlib import Path
 import json, sys
@@ -132,7 +124,7 @@ suffix = '.daidir' if Path(sys.argv[0]).name == 'vcs' else '.db'
 sidecar = Path(str(lib) + suffix); sidecar.mkdir(exist_ok=True)
 (sidecar / 'design').touch()
 ''')
-                self.command(['ninja', 'build/model.json'], env=env)
+                self.command(['ninja', 'build/libDPIAdder.so'], env=env)
                 args = json.loads((self.project / 'build/argv.json').read_text())
                 self.assertIn('Adder_top.sv', args)
                 self.assertIn('filelist.f', args)
@@ -140,10 +132,38 @@ sidecar = Path(str(lib) + suffix); sidecar.mkdir(exist_ok=True)
                 self.assertIn('-cm_dir' if simulator == 'vcs' else '-covdir', args)
                 sim_rules = Path('rules/simulators') / (simulator + '.ninja')
                 self.assertEqual((self.project / sim_rules).read_bytes(), (ROOT / 'template/lib' / sim_rules).read_bytes())
-                files = (self.project / 'rules/inputs.ninja').read_text()
+                files = (self.project / 'build.ninja').read_text()
                 self.assertIn('libDPIAdder.so' + ('.daidir' if simulator == 'vcs' else '.db') + '/design', files)
                 if simulator == 'vcs':
                     self.assertIn('coverage/coverage', files)
+
+    def test_incremental_address_shards(self):
+        rtl = self.base / 'Many.sv'
+        signals = ''.join(f'  logic keep_{i} /*verilator public_flat*/;\n' for i in range(5001))
+        rtl.write_text(f'module Many(output logic q);\n{signals}assign q = keep_0;\nendmodule\n')
+        self.command([PICKER, 'export', rtl, '--sname', 'Many', '--rw', 'mem_direct', '--lang', 'cpp',
+                      '--sdir', ROOT / 'template', '--tdir', self.project, '--autobuild', 'false', '-j', '3'], self.base)
+        self.command(['ninja', '-j3', 'compile'])
+        probe = self.project / 'mem_direct'
+        shards = sorted(probe.glob('offsets_*.cpp'))
+        self.assertEqual([s.name for s in shards], ['offsets_0.cpp', 'offsets_1.cpp'])
+        before = {p: p.stat().st_mtime_ns for p in probe.glob('*.o')}
+        shards[1].touch()
+        self.command(['ninja', '-j3', 'compile'])
+        self.assertEqual({p for p in before if p.stat().st_mtime_ns != before[p]}, {shards[1].with_suffix('.o')})
+
+        with (self.project / 'config.ninja').open('a') as config:
+            config.write('\nprobe_ldlibs = -lm\n')
+        link = self.command(['ninja', '-j3', 'compile'])
+        self.assertIn('LINK mem_direct/export.bin', link)
+        self.assertNotIn('CXX', link)
+        self.assertNotIn('Configure', link)
+        self.assertIn('no work to do', self.command(['ninja', 'compile']))
+
+        shards[1].unlink()
+        self.command(['ninja', '-j3', 'compile'])
+        self.assertTrue(shards[1].is_file())
+        self.assertEqual(before[shards[0].with_suffix('.o')], shards[0].with_suffix('.o').stat().st_mtime_ns)
 
     def test_gsim_generated_sources(self):
         fir = self.base / 'Sum.fir'
@@ -157,8 +177,7 @@ sidecar = Path(str(lib) + suffix); sidecar.mkdir(exist_ok=True)
             binding.write('\n## Ordinary Ninja comment with literal {{braces}} and {% text %}\n')
         # Configuration-only export must neither render a build script nor execute a user-supplied copy.
         configure = templates / 'lib/rules/configure.py'
-        configure.write_text(configure.read_text() + '\nif __name__ == "__main__" and sys.argv[1:] == ["export"]:\n'
-                             '    raise SystemExit("custom build script executed during export")\n')
+        configure.write_text('raise SystemExit("obsolete build script executed")\n')
         # An in-place install can leave an obsolete combined template on disk.
         old_rules = Path('rules/language_binding_and_packaging.ninja')
         (templates / 'lib' / old_rules).write_text('## include "selected_language_binding"\n')
@@ -168,8 +187,8 @@ sidecar = Path(str(lib) + suffix); sidecar.mkdir(exist_ok=True)
                       '--sdir', templates, '--tdir', self.project, '--autobuild', 'false'], self.base)
         binding_rules = (self.project / 'python/build.ninja').read_text()
         self.assertEqual(binding_rules, (templates / 'python/build.ninja').read_text())
-        self.assertEqual((self.project / 'python/inputs.json').read_bytes(),
-                         (templates / 'python/inputs.json').read_bytes())
+        self.assertFalse((self.project / 'python/inputs.json').exists())
+        self.assertFalse((self.project / 'rules/configure.py').exists())
         self.assertIn('swig -c++', binding_rules)
         self.assertFalse((self.project / old_rules).exists())
         self.assertFalse((self.project / 'rules/toolchain_and_make_overrides.ninja').exists())
@@ -198,8 +217,10 @@ test "${2##*/}" = 'Sum.fir'
 cp "$(dirname "$0")"/Sum.h "$(dirname "$0")"/Sum.cpp _SRC/
 ''')
         tool.chmod(0o755)
-        self.command(['make', 'NPROC=2', 'GSIM_EXECUTABLE=' + str(tool)])
-        self.assertIn(' export "$PWD/build/_SRC/Sum.h" --sdir', self.command(['ninja', '-t', 'commands', 'build/addresses.json']))
+        with (self.project / 'config.ninja').open('a') as config:
+            config.write(f'\nsimulator = {tool}\n')
+        self.command(['ninja', '-j2'])
+        self.assertIn('mem_direct/offsets_0.o', self.command(['ninja', '-t', 'query', 'mem_direct/export.bin']))
         self.assertIn('Custom address template', (self.project / 'mem_direct/gen_addr.hpp').read_text())
         self.simulate(8)
 
@@ -209,7 +230,8 @@ cp "$(dirname "$0")"/Sum.h "$(dirname "$0")"/Sum.cpp _SRC/
         shutil.copyfile(ROOT / 'example/Pack/adder_trans.sv', transaction)
         self.command([PICKER, 'pack', transaction.relative_to(self.base), '-e'], self.base)
         self.project = self.base / 'uvmpy'
-        self.assertEqual((self.project / 'build.ninja').read_bytes(), (ROOT / 'template/uvm/build.ninja').read_bytes())
+        self.assertEqual((self.project / 'uvm.ninja').read_bytes(), (ROOT / 'template/uvm/uvm.ninja').read_bytes())
+        self.assertFalse((self.project / 'Makefile').exists())
         self.assertIn(str(Path('..') / transaction.relative_to(self.base)),
                       self.command(['ninja', '-t', 'query', 'adder_trans/build/vlogan.stamp']))
         tools = self.base / 'tools'
@@ -237,21 +259,21 @@ if name == 'vcs':
     subprocess.run(['cc', '-shared', '-x', 'c', '/dev/null', '-o', sys.argv[sys.argv.index('-o') + 1]], check=True)
 ''')
             tool.chmod(0o755)
-        self.command(['make', '-j2', 'comp', 'copy_xspcomm'], env=env)
+        self.command(['ninja', '-j2', 'comp', 'copy_xspcomm'], env=env)
         calls = self.project / 'calls'
         first = calls.read_text()
         self.assertEqual([json.loads(line)[0] for line in first.splitlines()], ['syscan', 'vlogan', 'vcs'])
         self.assertTrue((self.project / 'adder_trans/tlm_pbsb.py').is_file())
         copied = self.project / 'adder_trans/xspcomm/__init__.py'
         copied.unlink()
-        self.command(['make', 'comp', 'copy_xspcomm'], env=env)
+        self.command(['ninja', 'comp', 'copy_xspcomm'], env=env)
         self.assertTrue(copied.is_file())
         self.assertEqual(calls.read_text(), first)
         transaction.touch()
-        self.command(['make', 'comp'], env=env)
+        self.command(['ninja', 'comp'], env=env)
         self.assertEqual([json.loads(line)[0] for line in calls.read_text()[len(first):].splitlines()], ['vlogan', 'vcs'])
         (self.project / 'example.py').write_text('raise SystemExit(42)\n')
-        self.command(['make', 'run'], env=env, success=False)
+        self.command(['ninja', 'run'], env=env, success=False)
 
 
 if __name__ == '__main__':

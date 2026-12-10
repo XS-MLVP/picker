@@ -28,7 +28,7 @@ else
     cp example/CacheSignalCFG/example.cpp "$OUT_DIR/cpp/"
 fi
 
-cd "$OUT_DIR" && make EXAMPLE=ON
+ninja -C "$OUT_DIR" test
 
 
 # --autobuild true: auto build and test

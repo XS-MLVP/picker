@@ -27,11 +27,10 @@
 `-fcoroutines`。生成工程的 Ninja 规则让地址生成器与模型使用同一套编译器、工具链参数、
 模型预处理定义和链接依赖。
 
-使用 GCC 或 Clang 构建 Verilator 地址生成器时，默认使用 `MEM_DIRECT_PCH=auto`。构建会复用已有的
-预编译头。GCC 至少有 3 个目标文件待编译，且按 `make -j` 和可用 CPU 数量计算需要分多批
+使用 GCC 或 Clang 构建 Verilator 地址生成器时，默认使用 `pch = auto`。构建会复用已有的
+预编译头。GCC 至少有 3 个目标文件待编译，且按 `jobs` 和可用 CPU 数量计算需要分多批
 编译、或预计重复解析的 root 头文件规模很大时，会自动生成预编译头。Clang 则在任务量
-达到第四批时自动生成。向 `make` 传入
-`MEM_DIRECT_PCH=0` 可关闭，传入 `MEM_DIRECT_PCH=1` 可强制启用。
+达到第四批时自动生成。在 `config.ninja` 中设置 `pch = 0` 可关闭，设置 `pch = 1` 可强制启用。独立探针在 `probe.ninja` 中配置。
 
 <a id="unpacked-array-versions"></a>
 

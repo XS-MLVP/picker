@@ -7,40 +7,39 @@ Exporting a design requires source files, a top module, a target language, and a
 ```sh
 picker export example/Adder/Adder.v --sname Adder --lang python \
     --sim verilator --tdir build/Adder --autobuild false
-make -C build/Adder -j4
+ninja -C build/Adder -j4
 ```
 
 `--sname` selects the RTL top module. `--tdir` sets the output directory, and `--autobuild false` separates generation from compilation. With automatic building enabled by default, Picker compiles the project immediately after generation.
 
-Generated projects use GNU Make as the entry point and Ninja for compilation. Install Ninja 1.10+ and Python 3.8+ alongside the simulator and the selected language toolchain. Verilator requires an output path without whitespace. A relative `--tdir` is resolved from the current working directory.
+Build an exported project with Ninja 1.10+, Picker, the simulator and the selected language toolchain. Verilator uses GNU Make internally to compile its generated C++ and requires an output path without whitespace. A relative `--tdir` is resolved from the current working directory.
 
 To use a different Python package name, such as `Arithmetic`, add `--tname Arithmetic` and change the output directory to `build/Arithmetic`. The generated class is then `DUTArithmetic`.
 
 ### Incremental builds
 
-Picker renders the DUT sources and writes the export settings to `rules/project.json`. The language's `inputs.json` is plain JSON, and its `build.ninja` is ordinary Ninja; both are copied verbatim. Python reads the configuration to produce the top-level `build.ninja` even with `--autobuild false`. No simulator is needed for this step.
+Picker generates one `build.ninja`. With `--autobuild false` you can run `ninja -t targets` immediately. The first build locates the tools and translates the RTL. Picker then updates the same manifest with the discovered files and Ninja reloads it.
 
 | What to change in a Python export | File |
 | --- | --- |
-| Export settings and default Make job count (`jobs`, `cflags`, `vflags`, `copy_sdk`) | `rules/project.json` |
-| Compiler, linker and optimization overrides (`cxx`, `ldlibs`, `opt_fast`, etc.) | `config.ninja` |
-| Which SDK files the Python package needs | `python/inputs.json` |
+| Local settings including `jobs`, `cxx`, `cxxflags`, `ldlibs`, `opt_fast` and `simflags` | `config.ninja` |
+| SDK files to package | `python/build.ninja` |
 | SWIG, extension linking, packaging or the test command | `python/build.ninja` |
 | What the example tests | `python/example.py` |
 
-The export contains the rules for the selected simulator (e.g. `rules/simulators/verilator.ninja`) and platform. For `mem_direct`, `rules/offsets.ninja` builds the signal offset database. After translation, `rules/inputs.ninja` lists model sources, probe objects and SDK copies. Re-export to change the top module, language, simulator or signal-access mode: these choices also affect the generated sources.
+The export contains rules for the selected language, simulator and platform. With `--rw mem_direct`, Picker reads Verilator's root header and available trace sources. Each generated `mem_direct/offsets_*.cpp` has its own compile edge. The probe links these objects and runs to populate `<top>.xscfg`. Re-export when changing the top module, language, simulator or signal-access mode because these choices also affect the sources.
 
 ```sh
-make -C build/Adder -j4          # build and package with one job budget
-make -C build/Adder test         # run the language example and propagate its exit status
+ninja -C build/Adder -j4         # build and package
+ninja -C build/Adder test        # run the language example
 ninja -C build/Adder -t query _UT_Adder.so package  # inspect the Python extension inputs and package contents
 ninja -C build/Adder -n -d explain
 ninja -C build/Adder -t commands compile  # show the expanded simulator, compiler and linker commands
 ```
 
-`make compile` builds the model and resolves native offsets for `mem_direct`. `make release` also builds the binding and packages the SDK according to `--cp_lib`. Use `-e` or `EXAMPLE=ON` to run the example during release. The build files and cache stay in the export directory for the next invocation. `make clean` drops the build cache. Each C++ compilation, including Verilator model units and address shards, has a timed entry in `build/.ninja_log`.
+`ninja compile` builds the model and resolves native offsets. `ninja release` also builds the binding and packages the SDK according to `--cp_lib`. Export with `-e` to run the example during release. `ninja -t clean` removes Ninja's build outputs. Picker's `--build-threads N` sets the job count for autobuild and Verilator's internal compilation. For a later manual build, `ninja -jN` controls Ninja jobs and `jobs = N` in `config.ninja` controls Verilator jobs.
 
-From the export directory, list the ten slowest C++ compilations in milliseconds. The same log records model generation under `build/model.json`, address generation under `build/addresses.json`, and linking under the library or executable name. Times for parallel commands can overlap.
+From the export directory, list the ten slowest Ninja object compilations in milliseconds. Verilator's model build has one timing entry for `build/libDPI<top>.a`.
 
 ```sh
 awk -F '\t' '$4 ~ /\.o$/ {print $2 - $1, $4}' build/.ninja_log | sort -nr | head
@@ -64,7 +63,7 @@ These paths are relative to the file list's directory. From the repository root,
 picker export --fs example/MultiFileRTL/design.f \
     --sname MultiFileRTLTop --lang python --sim verilator \
     --tdir build/MultiFileRTLTop --autobuild false
-make -C build/MultiFileRTLTop -j4
+ninja -C build/MultiFileRTLTop -j4
 ```
 
 File lists support nested `-f` / `-F`, `+incdir+`, and `+define+` entries. Put the project's include directories and macro definitions in the list so parsing and simulator compilation use the same inputs.

@@ -1,5 +1,6 @@
 #include "codegen/uvm.hpp"
 #include "codegen/lib.hpp"
+#include "../build/ninja.hpp"
 #include "codegen/pack_path_guard.hpp"
 #include "parser/sv.hpp"
 
@@ -161,32 +162,23 @@ namespace picker { namespace codegen {
     /// @brief Generate example files from template data
     /// @param data Complete template data
     /// @param top_folder Top folder path
-    /// @param generate_dut Whether to generate DUT example
-    static void generate_example_files(const inja::json& data, const std::filesystem::path& top_folder, bool generate_dut)
+    static void generate_example_files(inja::json data, const std::filesystem::path& top_folder)
     {
         namespace fs = std::filesystem;
         fs::path template_dir = get_uvm_template_dir();
 
-        // Python example (unified template)
+        build::Words files;
+        for (auto &item : data.at("transactions")) {
+            const fs::path base = item.value("from_rtl", false) ? data.at("package_name").get<std::string>() : "..";
+            const auto file = (base / item.at("filepath").get<std::string>()).lexically_normal().string();
+            item["filepath"] = file;
+            files.push_back(file);
+        }
         render_template(data, (template_dir / "example.py").string(), (top_folder / "example.py").string());
 
-        // SystemVerilog example and Makefile
         render_template(data, (template_dir / "example.sv").string(), (top_folder / "example.sv").string());
-        const bool config_build = fs::is_regular_file(template_dir / "configure_uvm.py");
-        inja::Environment env;
-        for (const char *file : {"Makefile", "build.ninja", config_build ? "configure_uvm.py" : "uvm_config.py", "uvm-paths.ninja"}) {
-            if (fs::exists(template_dir / file))
-                export_template_file(template_dir / file, top_folder / file, data, env, config_build);
-        }
-        if (config_build) {
-            auto files = nlohmann::json::array();
-            const fs::path base = generate_dut ? "." : "..";
-            for (const auto &item : data.at("transactions"))
-                files.push_back((base / item.at("filepath").get<std::string>()).string());
-            const nlohmann::json config = {{"package", data.at("package_name")}, {"rtl", data.at("rtl_file_path")},
-                                           {"transactions", files}};
-            write_file((top_folder / "uvm_project.json").string(), config.dump(2) + "\n");
-        }
+        fs::copy_file(template_dir / "uvm.ninja", top_folder / "uvm.ninja", fs::copy_options::overwrite_existing);
+        build::export_uvm(top_folder, data.at("package_name"), data.at("rtl_file_path"), files);
     }
 
     // ============================================================================
@@ -207,7 +199,7 @@ namespace picker { namespace codegen {
 
         // 3. Generate example files (if requested)
         if (opts.example) {
-            generate_example_files(data, dirs.top, opts.generate_dut);
+            generate_example_files(data, dirs.top);
         }
 
         std::cout << "generate " + package_name + " code successfully." << std::endl;

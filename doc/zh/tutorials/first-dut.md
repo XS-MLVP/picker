@@ -31,7 +31,7 @@ cd picker
 ```sh
 picker export example/Adder/Adder.v --sname Adder --lang python \
     --sim verilator --tdir build/docs-adder/Adder --autobuild false
-make -C build/docs-adder/Adder -j4
+ninja -C build/docs-adder/Adder -j4
 ```
 
 第一条命令选择 `Adder` 模块，在 `build/docs-adder/Adder` 生成工程。第二条命令编译 RTL 和 Python 接口。编译完成后，`Adder` 目录就是可以导入的 Python 包。

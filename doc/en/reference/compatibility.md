@@ -28,12 +28,12 @@ C++20 coroutine requirements. GCC also receives `-fcoroutines`. In a generated
 project, Ninja uses the same toolchain, model definitions and link dependencies
 for the address generator and simulator model.
 
-Verilator address generators built with GCC or Clang use `MEM_DIRECT_PCH=auto` by default.
+Verilator address generators built with GCC or Clang use `pch = auto` by default.
 The build reuses a cached header. For a cold GCC build, it creates one if at
 least three objects need compilation and the work spans multiple waves at the
-available `make -j`/CPU parallelism or would repeat a large amount of root-header
-parsing. With Clang, it waits until the work reaches a fourth wave. Pass
-`MEM_DIRECT_PCH=0` to `make` to disable it, or `MEM_DIRECT_PCH=1` to force it.
+configured `jobs` and available CPUs or would repeat a large amount of root-header
+parsing. With Clang, it waits until the work reaches a fourth wave. Set `pch = 0`
+or `pch = 1` in `config.ninja` to disable or force it. A standalone probe uses `probe.ninja`.
 
 ### Unpacked arrays and Verilator versions
 

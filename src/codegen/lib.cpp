@@ -3,6 +3,7 @@
 #include <iomanip>
 #include <random>
 #include "codegen/lib.hpp"
+#include "../build/ninja.hpp"
 #include "codegen/render_tags.hpp"
 #include "config_database.hpp"
 #include "filelist.hpp"
@@ -137,7 +138,8 @@ namespace picker { namespace codegen {
 
     bool has_build_config(const std::filesystem::path &rules)
     {
-        return std::filesystem::is_regular_file(rules / "configure.py") ||
+        return std::filesystem::is_regular_file(rules.parent_path() / "dut.ninja") ||
+               std::filesystem::is_regular_file(rules / "configure.py") ||
                std::filesystem::is_regular_file(rules / "configure_project.py");
     }
 
@@ -147,16 +149,17 @@ namespace picker { namespace codegen {
         inja::Environment env;
         const auto rules = source.parent_path() / "lib/rules";
         const bool config_build = has_build_config(rules);
+        const bool native = std::filesystem::is_regular_file(rules.parent_path() / "dut.ninja");
         std::set<std::filesystem::path> skip;
-        const bool current_layout = std::filesystem::is_regular_file(rules / "configure.py");
+        const bool current_layout = native || std::filesystem::is_regular_file(rules / "configure.py");
         if (config_build) skip = {source / "inputs.json", source / "build_inputs.json"};
         if (current_layout) {
             skip.insert(source / "cmake");
-            if (std::filesystem::is_regular_file(source / "CMakeLists.txt"))
+            if (native || std::filesystem::is_regular_file(source / "CMakeLists.txt"))
                 skip.insert({source / "CMakeLists.txt", source / "Makefile"});
         }
         render_directory(source, destination, data, env, skip, config_build);
-        if (config_build) {
+        if (config_build && !native) {
             // Accept a custom language package written for either naming convention.
             const auto name = current_layout ? "inputs.json" : "build_inputs.json";
             auto inputs = source / name;
@@ -626,7 +629,7 @@ namespace picker { namespace codegen {
         }
         append_incdirs_to_vflag(simulator, incdirs, vflag);
 
-        // Get coverage metrics before rendering Makefile/CMake, because VCS coverage may add -cm flags.
+        // VCS coverage may add simulator flags used by the generated build.
         gen_coverage_metrics(simulator, opts, vflag, data);
         apply_build_render_data(simulator, vflag, cflag, data);
 
@@ -745,6 +748,7 @@ namespace picker { namespace codegen {
         const std::filesystem::path lib_dir(src_dir);
         const auto rules = lib_dir / "rules";
         const bool config_build = has_build_config(rules);
+        const bool native = std::filesystem::is_regular_file(lib_dir / "dut.ninja");
         const bool ninja_build = config_build || (std::filesystem::is_regular_file(src_dir + "/build.ninja") &&
                                                   std::filesystem::is_regular_file(src_dir + "/rules/project.json"));
         std::set<std::filesystem::path> skip;
@@ -764,7 +768,7 @@ namespace picker { namespace codegen {
             skip.insert(lib_dir / "build.ninja");
             skip.insert(rules / "project.json");
         }
-        if (std::filesystem::is_regular_file(rules / "configure.py")) {
+        if (native || std::filesystem::is_regular_file(rules / "configure.py")) {
             // Old files may still exist after installing over an earlier release.
             for (const char *name : {"configure_project.py", "discover_build_inputs.py", "compile_and_link_rules.ninja",
                                      "toolchain_and_make_overrides.ninja", "discovered_sources_and_sdk_files.ninja",
@@ -779,8 +783,13 @@ namespace picker { namespace codegen {
             if (opts.sim != "vcs") skip.insert(lib_dir / "coverage");
             if (opts.sim != "vcs" && opts.sim != "uvs") skip.insert(lib_dir / "pli.tab");
         }
+        if (native) {
+            skip.insert(lib_dir / "Makefile");
+            for (const char *name : {"common.py", "configure.py", "find_inputs.py", "model.py", "native.py", "toolchain.ninja", "inputs.ninja", "dut.ninja"})
+                skip.insert(rules / name);
+        }
         render_directory(src_dir, dst_dir, data, env, skip, config_build);
-        if (config_build) {
+        if (config_build && !native) {
             const nlohmann::json project = {
                 {"top", dst_module_name}, {"lang", opts.language}, {"sim", opts.sim},
                 {"mem_direct", opts.rw_type == SignalAccessType::MEM_DIRECT}, {"trace", data.at(tags::trace)},
@@ -794,7 +803,7 @@ namespace picker { namespace codegen {
             };
             write_file(dst_dir + "/rules/project.json", project.dump(2) + "\n");
         }
-        if (ninja_build && opts.rw_type == picker::SignalAccessType::MEM_DIRECT)
+        if (ninja_build && !native && opts.rw_type == picker::SignalAccessType::MEM_DIRECT)
             std::filesystem::copy_file(opts.source_dir + "/mem_direct/native.py", dst_dir + "/rules/native.py");
         config::db::Writer database{model_id};
         auto ports = data[tags::signal_tree];
@@ -844,6 +853,12 @@ namespace picker { namespace codegen {
                              destination.c_str(), error.message().c_str());
                 }
             }
+        }
+        if (native) {
+            auto options = opts;
+            options.vflag = vflag;
+            try { build::export_dut(options, data.at(tags::trace), data.at(tags::has_aggregate_views)); }
+            catch (const std::exception &e) { PK_FATAL("Could not generate Ninja project: %s", e.what()); }
         }
         PK_MESSAGE("Generate DPI files successfully!");
         return ret;

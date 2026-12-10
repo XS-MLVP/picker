@@ -9,7 +9,7 @@ Run from the repository root:
 ```sh
 picker export example/InternalSignals/vpi.v --sname vpi --lang python \
     --sim verilator --vpi --tdir build/docs-internal/vpi --autobuild false
-make -C build/docs-internal/vpi -j4
+ninja -C build/docs-internal/vpi -j4
 ```
 
 `--vpi` enables runtime signal lookup. This design has a clock named `clk` and an internal signal, `_v2_base`, that controls a counter's increment.

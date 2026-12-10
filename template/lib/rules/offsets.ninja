@@ -1,14 +1,5 @@
-# Generate address probes from the translated model and publish the database atomically.
-rule addresses
-  command = work=$$(mktemp -d build/address.XXXXXX) && trap 'rm -rf "$$work"' EXIT && $
-      cp rules/ports.seed "$$work/$top.xscfg" && env PATH=$sim_path $sim_env $picker export "$$PWD/$root_header" --sdir $address_templates $
-      --sname $top --tdir "$$PWD/$$work/mem_direct" --sim $sim && $python rules/model.py addresses "$$work"
-  depfile = build/addresses.d
-  restat = 1
-  description = Generate address shards
-build build/addresses.json | build/address-input.seed mem_direct/gen_addr.hpp mem_direct/gen_addr.cpp: addresses $root_header rules/ports.seed | build/model.json rules/model.py rules/common.py
+# The configuration step parses the root header and trace sources and lists each shard in build.ninja.
 rule offsets
   command = cp build/address-input.seed $out.tmp && mem_direct/export.bin $out.tmp && mv $out.tmp $out
-  description = Resolve native signal addresses
+  description = Resolve native signal offsets
 build $signal_database: offsets mem_direct/export.bin build/address-input.seed
-build model-files: phony build/model.json build/addresses.json

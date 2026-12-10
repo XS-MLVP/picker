@@ -20,11 +20,7 @@ import uvmc_pkg::*;
 
 // include transaction definitions and agents
 {% for trans in transactions -%}
-{% if generate_dut -%}
 `include "{{trans.filepath}}"
-{% else -%}
-`include "../{{trans.filepath}}"
-{% endif -%}
 `include "{{package_name}}/xagent.sv"
 {% endfor -%}
 

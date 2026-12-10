@@ -22,7 +22,7 @@ With Verilator 5.026 or newer, fixed-size unpacked array ports are exposed with 
 ```sh
 picker export example/Adder/Adder.v --sname Adder --lang python \
     --sim verilator --tdir build/docs-adder/Adder --autobuild false
-make -C build/docs-adder/Adder -j4
+ninja -C build/docs-adder/Adder -j4
 ```
 
 Create a test in the generated package's parent directory to assign inputs by port name and check outputs. The tutorial includes a complete script and expected results.

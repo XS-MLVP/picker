@@ -1,5 +1,8 @@
 # The SWIG proxy imports the native extension, which links the DUT model.
-# Edit python/example.py to change `make test`.
+# Edit python/example.py to change `ninja test`.
+sdk_subdir = python/xspcomm
+sdk_copy = xspcomm
+binding_sdk = $sdk_root/python/xspcomm
 rule swig
   command = mkdir -p $package_dir && swig -c++ -python -interface _UT_$top -I. -I$package_dir $
       -MMD -MF build/binding/swig.d -MT $out -outdir $package_dir -o $out $in
@@ -16,7 +19,7 @@ rule python_headers
   description = Find Python headers
 
 build build/binding/includes.rsp: python_headers
-build build/binding/wrapper.o: cxx build/binding/wrapper.cpp | build/binding/includes.rsp || build/model.json
+build build/binding/wrapper.o: cxx build/binding/wrapper.cpp | build/binding/includes.rsp || $rtl
   extra = -I$package_dir -Ibuild/binding -DENABLE_XCOROUTINE=true @build/binding/includes.rsp
 build $package_dir/_UT_$top.so: shared build/binding/wrapper.o | binding-libs link-inputs
   libs = -L$package_dir -lUT$top $binding_runtime_flags

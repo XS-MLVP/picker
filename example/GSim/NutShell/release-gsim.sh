@@ -34,11 +34,5 @@ else
     echo "No example file copied, use default config."
 fi
 
-if [ -z $CC ] && [ -z $CXX ]; then
-    echo "CC and CXX not set, using default clang and clang++."
-    export CC=clang
-    export CXX=clang++
-else
-    echo "Using CC=$CC and CXX=$CXX"
-fi
-cd "$OUT_DIR" && make EXAMPLE=ON
+echo "cxx = ${CXX:-clang++}" >> "$OUT_DIR/config.ninja"
+ninja -C "$OUT_DIR" test

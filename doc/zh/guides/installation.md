@@ -8,7 +8,7 @@
 | --- | --- |
 | C++ 编译器 | 支持 C++20，例如 GCC 11 或更新版本 |
 | CMake、GNU Make、Git | 编译 Picker 本身并获取依赖 |
-| Ninja 1.10+ | 通过 Make 入口编译导出的工程 |
+| Ninja 1.10+ | 编译导出的工程 |
 | Python 和开发头文件 | 构建 Python 扩展；编译和运行使用同一个 Python 环境 |
 | SWIG | 4.2 或更新版本，用于生成语言绑定 |
 | Verilator | 5.020 或更新版本，用于编译 RTL |

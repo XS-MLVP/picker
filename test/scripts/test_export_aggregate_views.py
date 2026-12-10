@@ -647,7 +647,7 @@ class AggregateViewsTest(unittest.TestCase):
                 self.assertIn("type(AggregatePorts.record_in)", wrapper)
                 self.assertNotIn("_picker_array_value", wrapper)
                 self.assertNotIn("_picker_index_", wrapper)
-                self.assertTrue(json.loads((output / "rules/project.json").read_text())["aggregates"])
+                self.assertIn("aggregates=1", self.run_command(["ninja", "-C", str(output), "-t", "commands", "build/verilator.version"]))
                 if access == "dpi":
                     # Independent fields share indexed access across array values.
                     self.assertEqual(wrapper.count('export "DPI-C" function get_'), 14)
@@ -663,7 +663,7 @@ class AggregateViewsTest(unittest.TestCase):
                     (output / "lua/example.lua").write_text(LUA_CHECK)
                 elif language == "scala":
                     (output / "scala/example.scala").write_text(SCALA_CHECK)
-                self.run_command(["make", "-C", str(output), "NPROC=4"])
+                self.run_command(["ninja", "-C", str(output), "-j4"])
                 if language == "python":
                     self.run_command([sys.executable, "-c", PYTHON_CHECK], cwd=base)
                 elif language == "cpp":
@@ -765,7 +765,7 @@ for held in (held_bit, held_element):
                 self.run_command([self.picker, "export", str(source), "--sname", "VpiSelections",
                     "--sdir", str(self.root / "template"), "--tdir", str(output), "--sim", "verilator",
                     "--lang", "python", "--rw", access, "--vpi", "--autobuild", "false", "-V", "-Wno-fatal"])
-                self.run_command(["make", "-C", str(output), "NPROC=4"])
+                self.run_command(["ninja", "-C", str(output), "-j4"])
                 self.run_command([sys.executable, "-c", check], cwd=base)
 
     def test_vpi_plain_vectors_with_and_without_aggregate_ports(self):
@@ -904,7 +904,7 @@ if aggregate:
                         "--sdir", str(self.root / "template"), "--tdir", str(output), "--sim", "verilator",
                         "--lang", "python", "--rw", access, "--vpi", "--autobuild", "false",
                         "-V", "-Wno-fatal"])
-                    self.run_command(["make", "-C", str(output), "NPROC=4"])
+                    self.run_command(["ninja", "-C", str(output), "-j4"])
                     self.run_command([sys.executable, "-c", check, "aggregate" if aggregate else "plain"], cwd=base)
 
     def test_vpi_cpp(self):
@@ -938,7 +938,7 @@ if aggregate:
                 extension = {"cpp": "cpp", "java": "java", "golang": "go",
                              "lua": "lua", "scala": "scala"}[language]
                 (output / language / f"example.{extension}").write_text(check)
-            self.run_command(["make", "-C", str(output), "NPROC=4"])
+            self.run_command(["ninja", "-C", str(output), "-j4"])
             cwd, env = output, None
             if language == "python":
                 command, cwd = [sys.executable, "-c", check], base
@@ -1026,7 +1026,7 @@ dut.Finish()
                 self.run_command([self.picker, "export", str(source), "--sname", "IntegralPorts",
                     "--sdir", str(self.root / "template"), "--tdir", str(output), "--sim", "verilator",
                     "--lang", "python", "--rw", access, "--autobuild", "false"])
-                self.run_command(["make", "-C", str(output), "NPROC=4"])
+                self.run_command(["ninja", "-C", str(output), "-j4"])
                 self.run_command([sys.executable, "-c", check], cwd=base)
 
     def test_nested_packed_and_mixed_arrays(self):
@@ -1125,7 +1125,7 @@ dut.Finish()
                     "--tname", "Composed", "--sdir", str(self.root / "template"), "--tdir", str(output),
                     "--sim", "verilator", "--lang", "python", "--rw", access, "--autobuild", "false",
                     "-V", "-Wno-fatal"])
-                self.run_command(["make", "-C", str(output), "NPROC=4"])
+                self.run_command(["ninja", "-C", str(output), "-j4"])
                 self.run_command([sys.executable, "-c", check], cwd=base)
 
     def test_plain_vectors_retain_ranges_for_explicit_views(self):
@@ -1175,7 +1175,7 @@ finally:
                 self.run_command([self.picker, "export", str(source), "--sname", "VectorViews",
                     "--sdir", str(self.root / "template"), "--tdir", str(output), "--sim", "verilator",
                     "--lang", "python", "--rw", access, "--autobuild", "false", "-V", "-Wno-fatal"])
-                self.run_command(["make", "-C", str(output), "NPROC=4"])
+                self.run_command(["ninja", "-C", str(output), "-j4"])
                 self.run_command([sys.executable, "-c", check], cwd=base)
 
     def test_view_names_do_not_shadow_ports_or_bookkeeping(self):

@@ -1,4 +1,7 @@
 # golang/example.go imports the DUT package from the generated GOPATH.
+sdk_subdir = golang
+sdk_copy = golang
+binding_sdk = $sdk_root/golang
 go_package_dir = $package_dir/golang/src/UT_$top
 native_dir = $go_package_dir
 signal_database = $go_package_dir/$top.xscfg
@@ -11,7 +14,7 @@ rule swig
   deps = gcc
   description = SWIG $in
 build build/binding/wrapper.cpp | $go_package_dir/UT_$top.go: swig golang/dut.i | dut_base.hpp
-build build/binding/wrapper.o: cxx build/binding/wrapper.cpp || build/model.json
+build build/binding/wrapper.o: cxx build/binding/wrapper.cpp || $rtl
   extra = -I$go_package_dir -Ibuild/binding -DENABLE_XCOROUTINE=true
 build $go_package_dir/UT_$top.so: shared build/binding/wrapper.o | binding-libs link-inputs
   libs = -L$go_package_dir -lUT$top $binding_runtime_flags

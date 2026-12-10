@@ -1,12 +1,13 @@
 modeldir = build/_SRC
+simulator_define = -DUSE_GSIM
 root_header = $modeldir/$top.h
 model_defines = -DNO_SV_VPI
 rule translate
-  command = mkdir -p $modeldir && (cd build && env PATH=$sim_path $sim_env $gsim $export_simflags $simflags --dir=_SRC "$$PWD/../$top.fir") && $python rules/model.py
-  depfile = build/model.d
+  command = mkdir -p $modeldir && (cd build && env PATH=$sim_path $sim_env $gsim $export_simflags $simflags --dir=_SRC "$$PWD/../$top.fir") && $picker inputs rtl-deps sim=$sim top=$top target=$rtl
+  depfile = build/rtl.d
   restat = 1
   description = GSIM $top.fir
-build build/model.json | $root_header: translate $top.fir | $simulator_file rules/model.py rules/common.py
+build $rtl: translate $top.fir | $simulator_file
 
 build build/$dut_library: shared build/dut_base.o | $model_archive link-inputs
   libs = $load_model_archive -lgmp -lz -ldl

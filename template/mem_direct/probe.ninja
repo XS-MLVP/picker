@@ -1,0 +1,25 @@
+# Settings for an address probe compiled against an existing DUT.
+cxx = c++
+cxxflags =
+ldflags =
+ldlibs = -pthread
+jobs = 0
+pch = auto
+
+rule settings
+  command = : $jobs $pch $cxx && touch $out
+  description = Update probe settings
+build .settings.stamp: settings
+rule configure
+  command = $picker inputs probe sim=$sim top=$top header=$header_arg shards=$shards jobs=$jobs pch=$pch -- $cxx
+  generator = 1
+  depfile = .probe.d
+  restat = 1
+  description = Configure $top offset probe
+build build.ninja | .configured: configure .settings.stamp $root_header | $picker_file
+rule cxx
+  command = $cxx $cxxflags $standard -I$sdk_include $model_includes $extra -MMD -MF $out.d -c $in -o $out
+  depfile = $out.d
+  deps = gcc
+rule link
+  command = $cxx $ldflags -o $out $in $probe_lib -lz -L$sdk_lib -Wl,-rpath,$sdk_lib -lxspcomm $ldlibs

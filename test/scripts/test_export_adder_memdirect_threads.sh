@@ -7,7 +7,7 @@ source "${SCRIPT_DIR}/common.sh"
 require_cmd cmake
 require_cmd ctest
 require_cmd grep
-require_cmd make
+require_cmd ninja
 require_cmd verilator
 
 PICKER_BIN="$(resolve_picker)"
@@ -32,7 +32,7 @@ OUTDIR="${TEST_TMP_ROOT}/export"
 trap 'rm -rf "${TEST_TMP_ROOT}"' EXIT
 VFLAGS='--timing;--threads;2'
 CLI_CFLAG='-DPICKER_MEM_DIRECT_CLI_FLAG=1'
-CMAKE_CFLAG='-DPICKER_MEM_DIRECT_CMAKE_FLAG=1'
+CONFIG_CFLAG='-DPICKER_MEM_DIRECT_CONFIG_FLAG=1'
 LINK_FLAG="-L${TEST_TMP_ROOT}"
 
 if [[ "$(uname -s)" == Linux ]]; then
@@ -52,6 +52,7 @@ blue "[export-adder-memdirect-threads] Using ${VERILATOR_VERSION_OUTPUT}"
 "${PICKER_BIN}" export \
   "${ROOT_DIR}/example/Adder/Adder.v" \
   --autobuild false \
+  --build-threads "${NPROC:-4}" \
   --sname Adder \
   --tname Adder \
   --rw mem_direct \
@@ -65,28 +66,30 @@ ROOT_HEADER="${OUTDIR}/build/DPIAdder/VAdder___024root.h"
 CONFIG_DB="${OUTDIR}/Adder.xscfg"
 
 blue "[export-adder-memdirect-threads] Building the model before retrying an address-generator link"
-export CXXFLAGS="${CMAKE_CFLAG} -Og"
-export LDFLAGS="${LINK_FLAG}"
 JOBS=${NPROC:-4}
-if make -C "${OUTDIR}" compile NPROC="${JOBS}" LDLIBS=-lpicker_mem_direct_missing_library > "${TEST_TMP_ROOT}/first.log" 2>&1; then
+cat >> "${OUTDIR}/config.ninja" <<EOF
+cxxflags = ${CONFIG_CFLAG} -Og
+ldflags = ${LINK_FLAG}
+probe_ldlibs = -lpicker_mem_direct_missing_library
+EOF
+if ninja -C "${OUTDIR}" -j"${JOBS}" compile > "${TEST_TMP_ROOT}/first.log" 2>&1; then
   echo 'Expected the address-generator link to fail with a missing library' >&2
   exit 1
 fi
 test -f "${OUTDIR}/mem_direct/gen_addr.o" || { tail -80 "${TEST_TMP_ROOT}/first.log"; exit 1; }
 test ! -f "${OUTDIR}/mem_direct/export.bin"
 grep -Fq 'picker_mem_direct_missing_library' "${TEST_TMP_ROOT}/first.log"
-ninja -C "${OUTDIR}" -t compdb cxx > "${OUTDIR}/build/compile_commands.json"
-python3 - "${OUTDIR}/build/compile_commands.json" <<'PY'
+ninja -C "${OUTDIR}" -t compdb cxx > "${TEST_TMP_ROOT}/compile_commands.json"
+python3 - "${TEST_TMP_ROOT}/compile_commands.json" "${TEST_TMP_ROOT}/first.log" <<'PY'
 import json
 import pathlib
 import re
 import sys
 
 commands = json.loads(pathlib.Path(sys.argv[1]).read_text())
-fast = next(command["command"] for command in commands
-            if pathlib.Path(command["file"]).name == "VAdder.cpp")
-slow = next(command["command"] for command in commands
-            if pathlib.Path(command["file"]).name.endswith("__Slow.cpp"))
+lines = pathlib.Path(sys.argv[2]).read_text().splitlines()
+fast = next(line for line in lines if '-c ' in line and line.endswith('VAdder.cpp'))
+slow = next(line for line in lines if '-c ' in line and line.endswith('__Slow.cpp'))
 dut = next(command["command"] for command in commands
             if pathlib.Path(command["file"]).name == "gen_addr.cpp")
 optimization = re.compile(r"(?<!\S)-O(?:[0-3gs])(?!\S)")
@@ -95,13 +98,14 @@ assert optimization.findall(slow)[-1] == "-O0", slow
 assert optimization.findall(dut)[-1] == "-Og", dut
 PY
 
-make -C "${OUTDIR}" compile NPROC="${JOBS}" | tee "${TEST_TMP_ROOT}/retry.log"
-if grep -Eq 'Generate address shards|CXX mem_direct/' "${TEST_TMP_ROOT}/retry.log"; then
+echo 'probe_ldlibs =' >> "${OUTDIR}/config.ninja"
+ninja -C "${OUTDIR}" -j"${JOBS}" compile | tee "${TEST_TMP_ROOT}/retry.log"
+if grep -Eq 'Configure Adder|CXX mem_direct/|Build Verilated' "${TEST_TMP_ROOT}/retry.log"; then
   echo 'Retry should reuse the generated sources and compiled objects' >&2
   exit 1
 fi
-grep -Fq -- "${CMAKE_CFLAG}" "${OUTDIR}/build/compile_commands.json"
-grep -Fq -- '-DPICKER_MEM_DIRECT_CLI_FLAG=1' "${OUTDIR}/build/compile_commands.json"
+grep -Fq -- "${CONFIG_CFLAG}" "${TEST_TMP_ROOT}/compile_commands.json"
+grep -Fq -- '-DPICKER_MEM_DIRECT_CLI_FLAG=1' "${TEST_TMP_ROOT}/compile_commands.json"
 ninja -C "${OUTDIR}" -t commands mem_direct/export.bin > "${TEST_TMP_ROOT}/commands"
 grep -F -- '-o mem_direct/export.bin' "${TEST_TMP_ROOT}/commands" | grep -Fq -- "${LINK_FLAG}"
 

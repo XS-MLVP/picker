@@ -1,6 +1,7 @@
 #include "codegen/mem_direct.hpp"
 #include "codegen/render_tags.hpp"
 #include "codegen/lib.hpp"
+#include "../build/ninja.hpp"
 
 namespace picker { namespace codegen {
 
@@ -139,10 +140,10 @@ namespace picker { namespace codegen {
         }
     }
 
-    void render_md_addr_generator(const std::vector<cpp_variableInfo> &variables, picker::export_opts &opts,
-                                  const nlohmann::json &types)
+    size_t render_md_addr_generator(const std::vector<cpp_variableInfo> &variables, picker::export_opts &opts,
+                                    const nlohmann::json &types, bool standalone)
     {
-        if (variables.size() == 0) { return; }
+        if (variables.empty()) { return 0; }
         inja::Environment env;
         nlohmann::json data;
         std::string erro_message;
@@ -165,9 +166,10 @@ namespace picker { namespace codegen {
         data[tags::simulator]       = opts.sim;
         for (auto name : {"gen_addr.hpp", "gen_addr.cpp"})
             export_template_file(source / name, std::filesystem::path(dst_dir) / name, data, env);
+        const bool ninja = std::filesystem::is_regular_file(source / "probe.ninja");
         const bool config_build = has_build_config(rules);
-        export_template_file(source / "Makefile", dst_dir + "/Makefile", data, env, config_build);
-        if (std::filesystem::exists(source / "standalone.py")) {
+        if (standalone && !ninja) export_template_file(source / "Makefile", dst_dir + "/Makefile", data, env, config_build);
+        if (standalone && !ninja && std::filesystem::exists(source / "standalone.py")) {
             for (auto name : {"standalone.py", "native.py", "build.ninja", "sources.ninja"})
                 export_template_file(source / name, std::filesystem::path(dst_dir) / name, data, env, config_build);
             export_template_file(rules / "common.py", dst_dir + "/common.py", data, env, config_build);
@@ -176,8 +178,10 @@ namespace picker { namespace codegen {
             write_file(dst_dir + "/probe.json", config.dump(2) + "\n");
         }
         // After rendering: these files are final C++, not templates.
-        const auto prefix = std::filesystem::is_regular_file(rules / "configure.py") ? "offsets_" : "gen_addr_sub_";
+        const auto prefix = ninja || std::filesystem::is_regular_file(rules / "configure.py") ? "offsets_" : "gen_addr_sub_";
         write_offset_files(offset_files, dst_dir, prefix);
+        if (standalone && ninja) build::export_probe(opts,offset_files.size());
+        return offset_files.size();
     }
 
 }}; // namespace picker::codegen

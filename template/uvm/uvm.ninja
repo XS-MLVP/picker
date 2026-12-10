@@ -1,11 +1,9 @@
-ninja_required_version = 1.10
-
-# Locate the installed SDK and vendor tools on the build machine. Only paths
-# and the list of SDK files to deliver are generated, not the compile commands.
+interpreter = python3
 rule configure
-  command = python3 configure_uvm.py && touch $builddir/configured build.ninja
+  command = $picker inputs uvm pkg=$pkg sdk=$sdk_root rtl=$rtl_arg -- $transactions
   depfile = $builddir/sdk.d
   generator = 1
+  restat = 1
 rule copy
   command = cp -fL $in $out
 
@@ -19,7 +17,8 @@ rule swig
 rule syscan
   command = syscan -cpp g++ -cc gcc -full64 -cflags -g -cflags -DVCS -cflags -I. -tlm2 $
       -cflags -I$vcs_arg/include/systemc232/tlm_utils -cflags -I$uvmc_arg/src/connect/sc $
-      -cflags -DUSE_VCS -cflags -I$python_include -cflags -I$sdk_include -Mdir=$builddir $in && touch $out
+      -cflags -DUSE_VCS -cflags -I"$$($interpreter -c 'import sysconfig; print(sysconfig.get_path("include"))')" $
+      -cflags -I$sdk_include -Mdir=$builddir $in && touch $out
 
 rule vlogan
   command = vlogan -q -full64 -sverilog +incdir+$uvm_arg/src +incdir+$uvmc_arg/src/connect/sv $
@@ -30,9 +29,7 @@ rule elaborate
       -P $pli_arg/novas.tab $pli_arg/pli.a -CFLAGS -DVCS $uvm_arg/src/dpi/uvm_dpi.cc $
       -e VcsMain sv_main $vcs_arg/linux64/lib/vcs_tls.o -slave -o $out -Mdir=$builddir
 
-# The configuration supplies the vendor paths and the concrete vlogan inputs.
-include uvm-paths.ninja
-build build.ninja | $builddir/configured: configure uvm_project.json configure_uvm.py || uvm-paths.ninja
+build build.ninja | $builddir/configured: configure uvm.ninja | $picker_file
 build $builddir/tlmps.cpp | $pkg/tlm_pbsb.py: swig $tlm/python.i
 build $builddir/syscan.stamp: syscan $uvmc/src/connect/sc/uvmc.cpp $tlm/pubsub.cpp $builddir/tlmps.cpp
 build $pkg/_tlm_pbsb.so: elaborate $builddir/syscan.stamp $builddir/vlogan.stamp | $pli/novas.tab $pli/pli.a $uvm/src/dpi/uvm_dpi.cc $vcs/linux64/lib/vcs_tls.o

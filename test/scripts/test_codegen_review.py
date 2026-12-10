@@ -150,7 +150,7 @@ class CodegenReviewTest(unittest.TestCase):
                     if language != "python":
                         ext, check = {"cpp":("cpp",CPP),"java":("java",JAVA),"golang":("go",GO),"lua":("lua",LUA)}[language]
                         (output/language/("example."+ext)).write_text(check)
-                    self.command(["make","-C",str(output),"NPROC=4"])
+                    self.command(["ninja", "-C", str(output), "-j4"])
                     if language == "python": self.command([sys.executable,"-c",PYTHON],cwd=base)
                     elif language == "cpp": self.command([str(output/"UTReviewNames_example")],cwd=output)
                     elif language == "java":
@@ -197,7 +197,7 @@ int main() {
                 self.assertIn("IOType::InOut",(output/"cpp/dut.cpp").read_text())
                 self.assertNotIn("IOType::Inout",(output/"cpp/dut.cpp").read_text())
                 (output/"cpp/example.cpp").write_text(check)
-                self.command(["make","-C",str(output),"NPROC=4"])
+                self.command(["ninja", "-C", str(output), "-j4"])
                 self.command([str(output/"UTReviewInout_example")],cwd=output)
 
 

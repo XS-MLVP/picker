@@ -1,4 +1,10 @@
-# `make test` runs the program built from cpp/example.cpp.
+# `ninja test` runs the program built from cpp/example.cpp.
+sdk_subdir = include
+sdk_copy = include
+sdk_libs = libxspcomm.*
+dpi_dir = $package_dir
+public_headers = dut_base.hpp dut_type.hpp
+model_headers = 1
 build example.cpp: copy cpp/example.cpp
 build $package_dir/UT_$top.hpp: copy cpp/dut.hpp
 build $package_dir/UT_$top.cpp: copy cpp/dut.cpp

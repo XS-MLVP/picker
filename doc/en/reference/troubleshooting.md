@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Keep the complete export command and the first error. The parser, compiler, or simulator usually reports the specific cause before a later `make` failure.
+Keep the complete export command and the first error. The parser, compiler, or simulator usually reports the specific cause before Ninja stops the build.
 
 ## Export and compilation
 

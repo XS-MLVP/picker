@@ -68,7 +68,7 @@ assert dut.sum.value == 6
 picker export example/Adder/Adder.v --sname Adder --lang python \
     --sim verilator --tdir build/docs-trace/Adder --autobuild false \
     -w trace.fst --coverage
-make -C build/docs-trace/Adder -j4
+ninja -C build/docs-trace/Adder -j4
 ```
 
 把下面的代码保存为 `build/docs-trace/record.py`：

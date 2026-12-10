@@ -4,7 +4,7 @@ OUT_ROOT="${OUT_ROOT:-output}"
 OUT_DIR="${OUT_ROOT}/DualPortStackCb"
 
 rm -rf "$OUT_DIR"
-./build/bin/picker export example/DualPortStackCb/dual_port_stack.v --sim uvs --autobuild false -w DualPortStackCb.usdb "$@" --tdir "$OUT_DIR"
+./build/bin/picker export example/DualPortStackCb/dual_port_stack.v --sim uvs --autobuild false --verbose -C '-g' -w DualPortStackCb.usdb "$@" --tdir "$OUT_DIR"
 # if python in $@, then it will generate python binding
 if [[ $* == *"python"* ]]; then
     if [[ "$async" != "" ]]; then
@@ -22,7 +22,7 @@ else
     cp example/DualPortStackCb/example.cpp "$OUT_DIR/cpp/"
 fi
 
-cd "$OUT_DIR" && make EXAMPLE=ON VERBOSE=ON CFLAGS=-g
+cd "$OUT_DIR" && ninja test
 
 if [[ $@ == *"python"* ]]; then
     echo "'cannot allocate memory in static TLS block'error for UVS is expected, please ignore it"

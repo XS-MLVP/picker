@@ -1,5 +1,0 @@
-{
-  "python_interpreter": true,
-  "sdk": "python/xspcomm",
-  "copy_sdk_to": "xspcomm"
-}

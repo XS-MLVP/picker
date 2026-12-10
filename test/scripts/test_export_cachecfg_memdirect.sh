@@ -29,6 +29,6 @@ rm -rf "${OUTDIR}"
 cp "${ROOT_DIR}/example/CacheSignalCFG/example.py" "${OUTDIR}/python/"
 
 blue "[export-cachecfg] Building generated project"
-make -C "${OUTDIR}" EXAMPLE=ON -j"$(nproc 2>/dev/null || echo 2)"
+ninja -C "${OUTDIR}" -j"$(nproc 2>/dev/null || echo 2)" test
 
 green "[export-cachecfg] OK"

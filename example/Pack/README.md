@@ -74,7 +74,7 @@ bash example/Pack/release-pack.sh multi    # 多 Transaction 示例
 
 ### 方法二：手动运行示例
 
-以 05_FullAdderDemo 为例：
+以 Adder 为例：
 
 ```bash
 # 1. 使用 --from-rtl 从 RTL 自动生成 Transaction
@@ -84,11 +84,11 @@ picker pack --from-rtl example/Adder/Adder.v -d -e
 cd uvmpy/
 
 # 3. 复制测试文件
-rm -rf example.{py,sv}
-cp ../example/Pack/05_FullAdderDemo/example.{py,sv} .
+cp ../example/Adder/example.py .
+cp ../example/Adder/example-uvm.sv example.sv
 
 # 4. 编译并运行
-make clean comp copy_xspcomm run
+ninja run
 ```
 
 ### 预期输出

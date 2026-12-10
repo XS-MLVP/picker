@@ -12,7 +12,6 @@
 #include <unordered_set>
 #include "picker.hpp"
 #include "codegen/lib.hpp"
-#include "codegen/mem_direct.hpp"
 #include "codegen/cpp.hpp"
 #include "codegen/python.hpp"
 #include "codegen/java.hpp"
@@ -26,10 +25,9 @@
 #include "parser/internalcfg.hpp"
 #include "parser/sv.hpp"
 #include "parser/uvm.hpp"
-#include "parser/verilator_trace.hpp"
-#include "parser/native_layout.hpp"
 #include "config_database.hpp"
 #include "rtl_config.hpp"
+#include "build/ninja.hpp"
 
 picker::main_opts main_opts;
 picker::export_opts export_opts;
@@ -633,18 +631,24 @@ int check_picker_support()
 int main(int argc, char **argv)
 {
     check_debug();
-    const bool inspecting_config = argc > 1 && std::string_view(argv[1]) == "config";
+    const bool build_inputs = argc > 1 && std::string_view(argv[1]) == "inputs";
+    const bool inspecting_config = build_inputs || (argc > 1 && std::string_view(argv[1]) == "config");
     if(picker::appimage::is_running_as_appimage()) {
         if (!inspecting_config) PK_MESSAGE("Running as AppImage");
         picker::appimage::initialize();
     } else if (!inspecting_config) {
         PK_MESSAGE("Running as normal executable");
     }
+    if (build_inputs) {
+        try { return picker::build::inputs({argv + 2, argv + argc}); }
+        catch (const std::exception &e) { std::cerr << "picker inputs: " << e.what() << '\n'; return 1; }
+    }
     CLI::App app{"XDut Generate. \n"
                  "Convert DUT(*.v/*.sv) to C++ DUT libs.\n"};
     set_options_main(app);
     set_options_export_rtl(app);
     set_options_pack_message(app);
+    app.add_subcommand("inputs", "Resolve build inputs for an exported Ninja project");
     std::string config_path, config_section, config_name;
     auto config_app = app.add_subcommand("config", "Inspect a single-file XSCFG database (JSON to stdout)");
     config_app->add_option("file", config_path)->required();
@@ -716,67 +720,14 @@ int main(int argc, char **argv)
     // subcommand export
     if (app.get_subcommand_ptr("export")->parsed()) {
 
-        // render mem_direct depends on the verilator codegen, so we need to render it between verilator and dut_base
-        if(export_opts.source_dir.ends_with("/mem_direct")){
-            PK_MESSAGE("Rendering mem_direct");         
-            // picker is invoked by codegen Makefile, so the export_opts.file is NOT sv but the Verilator CPP (for now).
-            std::string source_file = export_opts.file[0];
-            std::vector<std::string> declarations;
-            std::vector<picker::cpp_variableInfo> vars;
-
-            auto readVarDeclarations = picker::parser::GetReadVarDeclarations(export_opts.sim);
-            auto processDeclarations = picker::parser::GetProcessDeclarations(export_opts.sim);
-            declarations = readVarDeclarations(source_file);
-            vars = processDeclarations(declarations);
-            if (vars.empty()) {
-                PK_FATAL("No addressable variables were parsed from %s "
-                         "(%zu declarations). The generated header format is probably "
-                         "newer than this Picker version supports.",
-                         source_file.c_str(), declarations.size());
-            }
-
-            const auto trace_files = picker::parser::verilator::findTraceFiles(source_file);
-            picker::parser::trace_parse_result trace_result;
-            if (trace_files.empty()) {
-                PK_MESSAGE("Trace files not found near %s, skipping trace-derived signal map", source_file.c_str());
-            } else {
-                PK_MESSAGE("Parsing %zu trace file(s)", trace_files.size());
-                trace_result = picker::parser::verilator::processTraceFiles(source_file, trace_files, vars);
-                if (trace_result.signals.empty()) {
-                    PK_FATAL("Trace files were found, but no usable signal mappings could be built "
-                             "(decl=%zu, value=%zu, matched_slots=%zu). "
-                             "This likely means trace was generated in an unsupported Verilator format/version.",
-                             trace_result.decl_count, trace_result.value_count, trace_result.matched_slot_count);
-                }
-            }
-
-            // Semantic metadata belongs to this generated project, not to the
-            // host installation. Match only retained native variables: RTL
-            // declarations alone are not evidence of addressable storage.
-            const auto layout_file = std::filesystem::path(export_opts.target_dir).parent_path() /
-                                     (export_opts.source_module_name_list[0] + ".xscfg");
-            auto native_types = nlohmann::json::object();
-            if (std::filesystem::exists(layout_file)) {
-                picker::config::db::Database input(layout_file.string());
-                auto layouts = nlohmann::json{{"version", 1}, {"types", nlohmann::json::object()}, {"signals", nlohmann::json::object()}};
-                input.each('t', [&](const auto &id, const auto &v) { layouts["types"][id] = picker::config::decode(v); });
-                input.each('c', [&](const auto &name, const auto &v) { layouts["signals"][name] = picker::config::decode(v); });
-                if (export_opts.sim == "verilator")
-                    native_types = picker::parser::bind_native_layouts(source_file, layouts, vars, trace_result.signals);
-                picker::config::db::Writer updated(input.model());
-                updated.copy(input, "mct");
-                for (const auto &signal : trace_result.signals) {
-                    auto node = nlohmann::json{{"kind", signal.kind}, {"type", signal.type},
-                        {"rtl_width", signal.width}, {"source", signal.root_name},
-                        {"expr", signal.source_expr}, {"value", signal.source_expr}, {"deps", nlohmann::json::array()}};
-                    for (const auto &dep : signal.deps) node["deps"].push_back(dep.name);
-                    updated.add('q', signal.name, picker::config::encode(node));
-                }
-                updated.write(layout_file.string());
-            }
-
-            picker::codegen::render_md_addr_generator(vars, export_opts, native_types);
-            exit(0);
+        if (export_opts.source_dir.ends_with("/mem_direct")) {
+            if (export_opts.file.empty() || export_opts.source_module_name_list.empty())
+                PK_FATAL("Address export requires a generated header and --sname");
+            const auto db = std::filesystem::path(export_opts.target_dir).parent_path() /
+                            (export_opts.source_module_name_list.front() + ".xscfg");
+            try { picker::build::generate_offsets(export_opts, db, true); }
+            catch (const std::exception &e) { PK_FATAL("%s", e.what()); }
+            return 0;
         }
 
         std::vector<picker::sv_module_define> sv_module_result; // sv signal pins
@@ -811,18 +762,23 @@ int main(int argc, char **argv)
             };
         func_map[export_opts.language](export_opts, sv_pin_result, internal_signal_result, signal_tree_json);
 
-        // Materialize the JSON-derived includes even with --autobuild false. This step uses no EDA tools.
-        if (picker::codegen::has_build_config(std::filesystem::path(export_opts.target_dir) / "rules")) {
-            // --autobuild false must not execute code supplied by a custom template tree.
-            const auto rules = std::filesystem::absolute(picker::get_template_path()) / "lib/rules";
-            const auto configure = rules / "configure.py";
-            if (run_in_directory(export_opts.target_dir, {"python3", "-B", configure.c_str(), "export"}) != 0)
-                PK_FATAL("Could not configure the exported Ninja project");
+        const bool ninja_project = std::filesystem::is_regular_file(std::filesystem::path(export_opts.target_dir) / "dut.ninja");
+        if (!ninja_project && picker::codegen::has_build_config(std::filesystem::path(export_opts.target_dir) / "rules")) {
+            // A custom tree from an earlier release supplies its own configurator.
+            // Defer executing its code until the user actually starts a build.
+            const std::filesystem::path dir(export_opts.target_dir);
+            const std::string script = std::filesystem::exists(dir / "rules/configure.py") ?
+                "rules/configure.py" : "rules/configure_project.py";
+            picker::build::write_changed(dir / "build.ninja", "rule bootstrap\n  command = python3 -B " + script +
+                " export\n  generator = 1\nbuild build.ninja | build/configured: bootstrap " + script +
+                "\nbuild release compile package test coverage: phony\ndefault release\n");
         }
 
-        // build the result with make
         if (export_opts.autobuild) {
-            if (run_in_directory(export_opts.target_dir, {"make"}) != 0) {
+            const auto jobs = std::to_string(export_opts.build_threads ? export_opts.build_threads : picker::build::cpu_count());
+            const int result = ninja_project ? run_in_directory(export_opts.target_dir, {"ninja", "-j", jobs.c_str()})
+                                             : run_in_directory(export_opts.target_dir, {"make"});
+            if (result != 0) {
                 PK_MESSAGE("Build failed");
                 exit(1);
             }
@@ -890,10 +846,6 @@ int main(int argc, char **argv)
 
         // Generate UVM package files
         picker::codegen::generate_uvm_package(package_data, pack_opts, package_name);
-        if (pack_opts.example && std::filesystem::is_regular_file(picker::get_template_path() + "/uvm/configure_uvm.py") &&
-            run_in_directory("uvmpy", {"python3", "configure_uvm.py", "project"}) != 0) {
-            PK_FATAL("Could not configure the exported UVM example");
-        }
 
         PK_MESSAGE("Successfully generated UVM package: %s", package_name.c_str());
         exit(0);

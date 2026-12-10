@@ -1,4 +1,5 @@
 dpi_header = build/vc_hdrs.h
+simulator_define = -DUSE_VCS
 rule translate
   command = export PATH=$sim_path $sim_env && set -- $export_simflags $simflags $verdi_flags $feature_flags && $
       if [ $coverage_enabled = 1 ]; then $
@@ -8,11 +9,11 @@ rule translate
       cp ${top}_top.sv filelist.f pli.tab build/ && $
       (cd build && $vcs -e VcsMain -slave -sverilog -lca -kdb -l compile.log -full64 -timescale=1ns/1ps $
        +modelsave -LDFLAGS -shared "$$VERDI_HOME/share/PLI/VCS/LINUX64/pli.a" -top ${top}_top ${top}_top.sv -f filelist.f -o libDPI$top.so "$$@" $vendor_cflags) && $
-      $python rules/model.py "$$@"
-  depfile = build/model.d
+      $picker inputs rtl-deps sim=$sim top=$top target=$rtl -- "$$@"
+  depfile = build/rtl.d
   restat = 1
   description = VCS ${top}_top.sv
-build build/model.json | $dpi_header build/libDPI$top.so: translate filelist.f ${top}_top.sv pli.tab | $simulator_file rules/model.py rules/common.py
+build $rtl | $dpi_header: translate filelist.f ${top}_top.sv pli.tab | $simulator_file
 
 build build/$dut_library: shared build/dut_base.o | build/libDPI$top.so link-inputs vcs-link-inputs
   libs = -Lbuild -lDPI$top -Wl,-rpath,$origin $vcs_lib/vcs_tls.o $vcs_lib/vcs_save_restore.o -lz -ldl

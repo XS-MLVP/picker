@@ -1,6 +1,0 @@
-{
-  "jni_headers": true,
-  "dpi_header_dir": "build/binding",
-  "sdk": "scala/xspcomm-scala.jar",
-  "copy_sdk_file": "xspcomm-scala.jar"
-}

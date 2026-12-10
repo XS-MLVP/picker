@@ -242,11 +242,11 @@ class NativeViewsTest(unittest.TestCase):
                 extension, check = {"cpp":("cpp",CPP_CHECK), "java":("java",JAVA_CHECK),
                                     "golang":("go",GO_CHECK), "lua":("lua",LUA_CHECK)}[language]
                 (output/language/("example."+extension)).write_text(check)
-            self.run_command(["make","-C",str(output),"NPROC=4"])
+            self.run_command(["ninja", "-C", str(output), "-j4"])
             if rebuild:
                 final=output/"UT_NativeViews/NativeViews.xscfg"
                 first=final.read_bytes()
-                self.run_command(["make","-C",str(output),"NPROC=4"])
+                self.run_command(["ninja", "-C", str(output), "-j4"])
                 self.assertEqual(first,final.read_bytes())
                 self.assertEqual(json.loads(self.run_command([self.picker,"config",str(final),"--section","candidates"])),{})
             # One delivered database; no parallel YAML/JSON configuration or

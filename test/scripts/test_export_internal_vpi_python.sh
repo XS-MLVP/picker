@@ -24,6 +24,6 @@ rm -rf "${ROOT_DIR}/picker_out/InternalSignals"
 cp "${ROOT_DIR}/example/InternalSignals/example.py" "${ROOT_DIR}/picker_out/InternalSignals/python/"
 
 blue "[export-vpi-python] Building generated project"
-make -C "${ROOT_DIR}/picker_out/InternalSignals" EXAMPLE=ON -j"$(nproc)"
+ninja -C "${ROOT_DIR}/picker_out/InternalSignals" -j"$(nproc)" test
 
 green "[export-vpi-python] OK"

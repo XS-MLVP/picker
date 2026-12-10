@@ -22,7 +22,7 @@ For example, export a C++ model:
 ```sh
 picker export example/Adder/Adder.v --sname Adder --lang cpp \
     --tdir build/AdderCpp --autobuild false
-make -C build/AdderCpp -j4
+ninja -C build/AdderCpp -j4
 ```
 
 Use the corresponding `example/Adder/example.*` to learn the generated interface, then substitute your design and test.

@@ -31,7 +31,7 @@ Run these commands from the repository root:
 ```sh
 picker export example/Adder/Adder.v --sname Adder --lang python \
     --sim verilator --tdir build/docs-adder/Adder --autobuild false
-make -C build/docs-adder/Adder -j4
+ninja -C build/docs-adder/Adder -j4
 ```
 
 The first command selects the `Adder` module and generates a project in `build/docs-adder/Adder`. The second compiles the RTL and Python interface. After compilation, the `Adder` directory is an importable Python package.

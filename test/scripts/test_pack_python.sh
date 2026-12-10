@@ -21,7 +21,7 @@ for dir in 01_Py2UVM 02_UVM2Py; do
   cp "${ROOT_DIR}/example/Pack/${dir}/example.py" "${dir}/"
   sed 's@../example/Pack/adder_trans.sv@../adder_trans.sv@g' \
     "${ROOT_DIR}/example/Pack/${dir}/example.sv" > "${dir}/example.sv"
-  make -C "${dir}" -j"$(nproc)"
+  ninja -C "${dir}" -j"$(nproc)"
 done
 popd >/dev/null
 

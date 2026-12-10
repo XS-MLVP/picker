@@ -27,7 +27,7 @@ rm -rf "${OUTDIR}"
   --tdir "${OUTDIR}"
 
 test -d "${OUTDIR}"
-test -f "${OUTDIR}/Makefile"
+test ! -e "${OUTDIR}/Makefile"
 test -f "${OUTDIR}/build.ninja"
 
 green "[export-gsim-smoke] OK"
