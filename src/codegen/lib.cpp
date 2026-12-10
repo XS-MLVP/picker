@@ -3,12 +3,15 @@
 #include <iomanip>
 #include <random>
 #include "codegen/lib.hpp"
+#include "../build/ninja.hpp"
 #include "codegen/render_tags.hpp"
 #include "config_database.hpp"
 #include "filelist.hpp"
 #include "picker.hpp"
 #include "codegen/sv.hpp"
 #include "codegen/firrtl.hpp"
+#include "parser/internalcfg.hpp"
+#include "parser/parser_map.hpp"
 
 namespace picker { namespace codegen {
 
@@ -86,12 +89,6 @@ namespace picker { namespace codegen {
         }
         data[tags::aggregate_layouts_json] = nlohmann::json(layouts.dump()).dump();
         data[tags::rw_type]                = opts.rw_type == picker::SignalAccessType::MEM_DIRECT ? "MEM_DIRECT" : "DPI";
-        if ((enabled || aggregates) && !data.contains(tags::xspcomm_include)) {
-            std::string error;
-            auto include = picker::get_xcomm_lib("include", error);
-            if (include.empty()) { PK_FATAL("%s\n", error.c_str()); }
-            data[tags::xspcomm_include] = include;
-        }
     }
 
     bool check_file_type(const std::string src, const std::vector<std::string> &types)
@@ -102,31 +99,23 @@ namespace picker { namespace codegen {
         return false;
     }
 
-    void recursive_render(std::string &src_dir, std::string &dst_dir, nlohmann::json &data, inja::Environment &env)
+    void recursive_render(const std::filesystem::path &source, const std::filesystem::path &destination,
+                          const nlohmann::json &data, inja::Environment &env, const std::set<std::filesystem::path> &skip)
     {
-        if (!std::filesystem::create_directories(dst_dir)) {
-            PK_FATAL("Create: %s fail, please check if it is already exists", dst_dir.c_str());
-        };
-        // Render all files in src_dir to dst_dir
-        for (const auto &entry : std::filesystem::directory_iterator(src_dir)) {
-            if (entry.is_regular_file()) {
-                std::string src_filename, dst_filename, dst_file_content;
-                src_filename = entry.path().filename().string();
-                // In-place installs can leave templates removed by the new
-                // package. Do not render obsolete sidecars or delete files
-                // from the user's template installation.
-                if (data.is_object() && data.value(tags::single_config_database, false) &&
-                    (src_filename == "signals.json" || src_filename == "native_layouts.json")) continue;
-                dst_filename = dst_dir + "/" + src_filename;
-                PK_MESSAGE("Render file: %s to %s", src_filename.c_str(), dst_filename.c_str());
-                dst_file_content = env.render_file(entry.path().string(), data);
-                write_file(dst_filename, dst_file_content);
-            } else if (entry.is_directory()) {
-                std::string src_sub_dir, dst_sub_dir;
-                src_sub_dir = entry.path().string();
-                dst_sub_dir = dst_dir + "/" + entry.path().filename().string();
-                recursive_render(src_sub_dir, dst_sub_dir, data, env);
+        namespace fs = std::filesystem;
+        if (!fs::create_directories(destination)) PK_FATAL("Target directory already exists: %s", destination.c_str());
+        for (auto it = fs::recursive_directory_iterator(source, fs::directory_options::follow_directory_symlink);
+             it != fs::recursive_directory_iterator(); ++it) {
+            const auto &path = it->path();
+            if (skip.contains(path) || path.filename() == "__pycache__") {
+                it.disable_recursion_pending();
+                continue;
             }
+            if (!it->is_regular_file()) continue;
+            const auto target = destination / path.lexically_relative(source);
+            fs::create_directories(target.parent_path());
+            if (path.extension() == ".ninja") fs::copy_file(path, target);
+            else write_file(target.string(), env.render_file(path.string(), data));
         }
     }
 
@@ -304,9 +293,8 @@ namespace picker { namespace codegen {
         std::string extra;
         for (const auto &dir : incdirs) {
             if (!extra.empty()) { extra += " "; }
-            // vflag reaches CMake through the environment and is split with
-            // separate_arguments(NATIVE_COMMAND), so a directory containing a
-            // space must remain a single quoted argument.
+            // The exported build splits vflag into simulator arguments. Keep a
+            // directory containing whitespace in the same argument as its flag.
             if (simulator == "verilator") {
                 extra += quote_entry("-I" + dir);
             } else if (simulator == "vcs") {
@@ -342,14 +330,6 @@ namespace picker { namespace codegen {
         } // end if
         vcs_clock_period_h = std::to_string((period >> 1) + (period & 1));
         vcs_clock_period_l = std::to_string(period >> 1);
-    }
-
-    static void apply_build_render_data(std::string &simulator, std::string &vflag, std::string &cflag,
-                                        nlohmann::json &data)
-    {
-        data[tags::simulator] = simulator;
-        data[tags::vflag]     = vflag;
-        data[tags::cflag]     = cflag;
     }
 
     int vcs_coverage_metric_bit(const std::string &metric)
@@ -485,98 +465,10 @@ namespace picker { namespace codegen {
         }
     }
 
-    std::vector<picker::sv_signal_define> lib(picker::export_opts &opts,
-                                              const std::vector<picker::sv_module_define> sv_module_result,
-                                              const std::vector<picker::sv_signal_define> &internal_pin,
-                                              nlohmann::json &signal_tree)
+    static config::db::Writer port_database(export_opts &opts, const std::vector<sv_module_define> &sv_module_result,
+                                            const std::vector<sv_signal_define> &pins, const nlohmann::json &data)
     {
-        std::vector<picker::sv_signal_define> ret;
-        // Parse Options
-        std::string src_dir = opts.source_dir + "/lib", dst_dir = opts.target_dir,
-                    dst_module_name = opts.target_module_name, wave_file_name = opts.wave_file_name,
-                    simulator = opts.sim, vflag = opts.vflag, cflag = opts.cflag, ofilelist, vcs_clock_period_h,
-                    vcs_clock_period_l;
-        std::vector<std::string> files      = opts.file;
-        std::vector<std::string> ifilelists = opts.filelists;
-
-        // Build environment
-        inja::Environment env;
-        nlohmann::json data;
-
-        data[tags::top_module_name]   = dst_module_name;
-        data[tags::shared_lib_suffix] = get_shared_lib_suffix();
-
-        // firrtl base simulators
-        std::unordered_set<std::string> firrtl_simulators = {"gsim"};
-        if (firrtl_simulators.count(opts.sim)) {
-            ret = gen_firrtl_param(data, sv_module_result, internal_pin, signal_tree, wave_file_name, simulator,
-                                   opts.rw_type);
-            // verilog based simulators
-        } else {
-            ret = gen_sv_param(data, sv_module_result, internal_pin, signal_tree, wave_file_name, simulator,
-                               opts.rw_type);
-        }
-        std::vector<std::string> incdirs;
-        gen_filelist(files, ifilelists, ofilelist, incdirs);
-        const bool firrtl_input = firrtl_simulators.count(opts.sim) != 0;
-        std::vector<exported_source> exported_sources;
-        if (!firrtl_input) {
-            exported_sources = plan_exported_sources(files, dst_module_name, src_dir);
-            // Positional sources used to be passed to the simulator as a
-            // single <top>.v and were therefore skipped by gen_filelist. They
-            // are now copied under unique names, so the simulator only sees
-            // them through the generated filelist.
-            const std::vector<std::string> header_types = {".svh", ".vh"};
-            for (const auto &entry : exported_sources) {
-                if (check_file_type(entry.name, header_types)) {
-                    const auto dir = std::filesystem::absolute(dst_dir).lexically_normal().string();
-                    if (std::find(incdirs.begin(), incdirs.end(), dir) == incdirs.end()) {
-                        incdirs.push_back(dir);
-                    }
-                    continue;
-                }
-                const auto path = std::filesystem::absolute(std::filesystem::path(dst_dir) / entry.name)
-                                      .lexically_normal()
-                                      .string();
-                ofilelist += quote_entry(path) + "\n";
-            }
-        }
-        append_incdirs_to_vflag(simulator, incdirs, vflag);
-
-        // Get coverage metrics before rendering Makefile/CMake, because VCS coverage may add -cm flags.
-        gen_coverage_metrics(simulator, opts, vflag, data);
-        apply_build_render_data(simulator, vflag, cflag, data);
-
-        // Set clock period
-        printf("Frequency: %s\n", opts.frequency.c_str());
-        get_clock_period(vcs_clock_period_h, vcs_clock_period_l, opts.frequency);
-
-        // Render expins info
-        auto expins = nlohmann::json::array();
-        gen_expins(expins, opts, ret);
-
-        data[tags::module_external_pins]  = expins;
-        data[tags::vcs_clock_period_high] = vcs_clock_period_h;
-        data[tags::vcs_clock_period_low]  = vcs_clock_period_l;
-        data[tags::verbose]               = opts.verbose ? "ON" : "OFF";
-        data[tags::example]               = opts.example ? "ON" : "OFF";
-        data[tags::checkpoints]           = opts.checkpoints ? "ON" : "OFF";
-        data[tags::verdi_mode]            = opts.verdi_mode;
-        data[tags::rw_type]               = opts.rw_type == picker::SignalAccessType::MEM_DIRECT ? "MEM_DIRECT" : "DPI";
-        data[tags::target_language]       = opts.language;
-        data[tags::build_threads] =
-            opts.build_threads > 0 ? std::to_string(opts.build_threads) :
-                                     "$(shell (nproc 2>/dev/null || sysctl -n hw.ncpu) 2>/dev/null)";
-        data[tags::filelist]               = ofilelist;
-        data[tags::lib_dpi_func_name_hash] = std::string(lib_random_hash);
-        data[tags::generator_picker_path] =
-            appimage::is_running_as_appimage() ?
-                (getenv("APPIMAGE") != nullptr ? std::string(getenv("APPIMAGE")) : std::string()) :
-                get_executable_path();
-        data[tags::generator_template_path] = std::filesystem::absolute(opts.source_dir);
-
-        // Render lib files
-        configure_array_bindings(ret, opts, data);
+        const auto &dst_module_name = opts.target_module_name;
         auto native_layouts = nlohmann::json{{"version", 1}, {"types", nlohmann::json::object()},
                                              {"signals", nlohmann::json::object()}};
         std::map<std::string, std::string> native_interned;
@@ -624,7 +516,7 @@ namespace picker { namespace codegen {
             if (inserted) native_layouts["types"][found->second] = std::move(node);
             return found->second;
         };
-        for (const auto &pin : ret) {
+        for (const auto &pin : pins) {
             if (!pin.aggregate_name.empty() && pin.type_layout) {
                 if (!port_types.contains(pin.aggregate_name))
                     port_types[pin.aggregate_name] = intern_port_type(nlohmann::json::parse(*pin.type_layout));
@@ -648,20 +540,18 @@ namespace picker { namespace codegen {
                     port_types[signal_name(pin)] = native_layouts["signals"][alias];
             }
         }
-        data[tags::single_config_database] = true;
-        // The historical DPI hash is seeded by seconds. It is not sufficient
-        // to distinguish two configuration exports made within the same tick.
-        std::random_device entropy;
-        std::ostringstream identity;
-        identity << std::hex << std::setfill('0') << std::setw(16)
-                  << config::db::hash(data.dump() + native_layouts.dump() + port_types.dump()) << '-';
-        for (int i = 0; i < 4; ++i) identity << std::setw(8) << uint32_t(entropy());
-        const auto model_id = identity.str();
-        opts.config_model_id = model_id;
-        data[tags::config_model_id] = model_id;
-        recursive_render(src_dir, dst_dir, data, env);
-        config::db::Writer database{model_id};
-        auto ports = data[tags::signal_tree];
+        if (opts.config_model_id.empty()) {
+            // The historical DPI hash is seeded by seconds. It is not sufficient
+            // to distinguish two configuration exports made within the same tick.
+            std::random_device entropy;
+            std::ostringstream identity;
+            identity << std::hex << std::setfill('0') << std::setw(16)
+                     << config::db::hash(data.dump() + native_layouts.dump() + port_types.dump()) << '-';
+            for (int i = 0; i < 4; ++i) identity << std::setw(8) << uint32_t(entropy());
+            opts.config_model_id = identity.str();
+        }
+        config::db::Writer database{opts.config_model_id};
+        auto ports = data.at(tags::signal_tree);
         if (ports.is_string()) {
             const auto parsed = nlohmann::json::parse(ports.get<std::string>(), nullptr, false);
             if (!parsed.is_discarded()) ports = parsed;
@@ -669,10 +559,120 @@ namespace picker { namespace codegen {
         database.add('m', "ports", config::encode(ports));
         database.add('m', "port_types", config::encode(port_types));
         database.add('m', "generator", config::encode({{"simulator", opts.sim},
-            {"rw_type", data[tags::rw_type]}, {"native_abi", PICKER_NATIVE_ABI}}));
+            {"rw_type", data.at(tags::rw_type)}, {"native_abi", PICKER_NATIVE_ABI}}));
         for (const auto &[id, type] : native_layouts["types"].items()) database.add('t', id, config::encode(type));
         for (const auto &[name, id] : native_layouts["signals"].items()) database.add('c', name, config::encode(id));
+        return database;
+    }
+
+    static std::vector<sv_signal_define> model_pins(const export_opts &opts, const std::vector<sv_module_define> &modules,
+                                                    const std::vector<sv_signal_define> &internal, nlohmann::json &data,
+                                                    nlohmann::json &tree)
+    {
+        data[tags::top_module_name] = opts.target_module_name;
+        data[tags::rw_type] = opts.rw_type == SignalAccessType::MEM_DIRECT ? "MEM_DIRECT" : "DPI";
+        auto render = opts.sim == "gsim" ? gen_firrtl_param : gen_sv_param;
+        return render(data, modules, internal, tree, opts.wave_file_name, opts.sim, opts.rw_type);
+    }
+
+    void rebuild_port_database(export_opts &opts, const std::filesystem::path &path)
+    {
+        std::vector<sv_module_define> modules;
+        std::vector<sv_signal_define> internal;
+        parser::GetInputParser(opts.sim)(opts, modules);
+        parser::internal(opts, internal);
+        nlohmann::json data, tree;
+        const auto pins = model_pins(opts, modules, internal, data, tree);
+        port_database(opts, modules, pins, data).write(path.string());
+    }
+
+    std::vector<picker::sv_signal_define> lib(picker::export_opts &opts,
+                                              const std::vector<picker::sv_module_define> sv_module_result,
+                                              const std::vector<picker::sv_signal_define> &internal_pin,
+                                              nlohmann::json &signal_tree)
+    {
+        // Parse Options
+        std::string src_dir = opts.source_dir + "/lib", dst_dir = opts.target_dir,
+                    dst_module_name = opts.target_module_name,
+                    simulator = opts.sim, vflag = opts.vflag, ofilelist, vcs_clock_period_h,
+                    vcs_clock_period_l;
+        std::vector<std::string> files      = opts.file;
+        std::vector<std::string> ifilelists = opts.filelists;
+
+        // Build environment
+        nlohmann::json data;
+
+        data[tags::simulator] = simulator;
+        data[tags::shared_lib_suffix] = get_shared_lib_suffix();
+        auto ret = model_pins(opts, sv_module_result, internal_pin, data, signal_tree);
+        std::vector<std::string> incdirs;
+        gen_filelist(files, ifilelists, ofilelist, incdirs);
+        const bool firrtl_input = opts.sim == "gsim";
+        std::vector<exported_source> exported_sources;
+        if (!firrtl_input) {
+            exported_sources = plan_exported_sources(files, dst_module_name, src_dir);
+            // Positional sources used to be passed to the simulator as a
+            // single <top>.v and were therefore skipped by gen_filelist. They
+            // are now copied under unique names, so the simulator only sees
+            // them through the generated filelist.
+            const std::vector<std::string> header_types = {".svh", ".vh"};
+            for (const auto &entry : exported_sources) {
+                if (check_file_type(entry.name, header_types)) {
+                    const auto dir = std::filesystem::absolute(dst_dir).lexically_normal().string();
+                    if (std::find(incdirs.begin(), incdirs.end(), dir) == incdirs.end()) {
+                        incdirs.push_back(dir);
+                    }
+                    continue;
+                }
+                const auto path = std::filesystem::absolute(std::filesystem::path(dst_dir) / entry.name)
+                                      .lexically_normal()
+                                      .string();
+                ofilelist += quote_entry(path) + "\n";
+            }
+        }
+        append_incdirs_to_vflag(simulator, incdirs, vflag);
+
+        // VCS coverage may add simulator flags used by the generated build.
+        gen_coverage_metrics(simulator, opts, vflag, data);
+
+        // Set clock period
+        printf("Frequency: %s\n", opts.frequency.c_str());
+        get_clock_period(vcs_clock_period_h, vcs_clock_period_l, opts.frequency);
+
+        // Render expins info
+        auto expins = nlohmann::json::array();
+        gen_expins(expins, opts, ret);
+
+        data[tags::module_external_pins]  = expins;
+        data[tags::vcs_clock_period_high] = vcs_clock_period_h;
+        data[tags::vcs_clock_period_low]  = vcs_clock_period_l;
+        data[tags::verdi_mode]            = opts.verdi_mode;
+        data[tags::filelist]               = ofilelist;
+        data[tags::lib_dpi_func_name_hash] = std::string(lib_random_hash);
+
+        // Render lib files
+        opts.config_model_id.clear();
+        configure_array_bindings(ret, opts, data);
+        if (opts.language == "cpp" || data.at(tags::has_array_bindings) || data.at(tags::has_aggregate_views)) {
+            std::string error;
+            if (get_xcomm_lib("include", error).empty()) { PK_FATAL("%s", error.c_str()); }
+        }
+        auto database = port_database(opts, sv_module_result, ret, data);
+        data[tags::config_model_id] = opts.config_model_id;
+
+        const std::filesystem::path lib_dir(src_dir);
+        const auto rules = lib_dir / "rules";
+        std::set<std::filesystem::path> skip;
+        for (const std::string sim : {"verilator", "vcs", "uvs", "gsim"})
+            if (sim != opts.sim) skip.insert(rules / "simulators" / (sim + ".ninja"));
+        if (opts.rw_type != SignalAccessType::MEM_DIRECT) skip.insert(rules / "offsets.ninja");
+        if (opts.sim != "vcs") skip.insert(lib_dir / "coverage");
+        if (opts.sim != "vcs" && opts.sim != "uvs") skip.insert(lib_dir / "pli.tab");
+        inja::Environment env;
+        recursive_render(src_dir, dst_dir, data, env, skip);
         database.write(dst_dir + "/" + dst_module_name + ".xscfg");
+        std::filesystem::create_directories(dst_dir + "/build");
+        std::filesystem::copy_file(dst_dir + "/" + dst_module_name + ".xscfg", dst_dir + "/build/ports.bin");
 
         // Copy verilog files. Each source keeps its own name so multiple
         // modules cannot overwrite one another; gsim still needs the FIRRTL
@@ -707,6 +707,13 @@ namespace picker { namespace codegen {
                 }
             }
         }
+        auto options = opts;
+        options.vflag = vflag;
+        for (const auto &dir : incdirs) options.sflag.push_back("-I" + dir);
+        if (options.source_module_name_list.empty())
+            for (const auto &module : sv_module_result) options.source_module_name_list.push_back(module.module_name);
+        try { build::export_dut(options, data.at(tags::trace), data.at(tags::has_aggregate_views)); }
+        catch (const std::exception &e) { PK_FATAL("Could not generate Ninja project: %s", e.what()); }
         PK_MESSAGE("Generate DPI files successfully!");
         return ret;
     }

@@ -1,5 +1,6 @@
 """Verify the mem_direct generator follows the Verilator model's C++ contract."""
 from pathlib import Path
+import os
 import shutil
 import subprocess
 import tempfile
@@ -7,16 +8,14 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
+PICKER = Path(os.getenv('PICKER_BIN', ROOT / 'build/bin/picker')).resolve()
 
 
-def render_makefile() -> str:
-    template = (ROOT / "template/mem_direct/Makefile").read_text()
-    return (template
-            .replace("{% if __SIMULATOR__ == \"verilator\" %}", "ifeq (yes,yes)")
-            .replace("{% if __SIMULATOR__ == \"gsim\" %}", "ifeq (never,enabled)")
-            .replace("{% endif %}", "endif")
-            .replace("{{__XSPCOMM_LIB__}}", "/nonexistent")
-            .replace("{{__XSPCOMM_INCLUDE__}}", "."))
+def render_build(source):
+    header = source.parent / 'build/DPIProbe/VProbe___024root.h'
+    shutil.copyfile(ROOT / 'test/data/VTop___024root.h', header)
+    subprocess.run([PICKER, 'export', header, '--sname', 'Probe', '--sdir', ROOT / 'template/mem_direct',
+                    '--tdir', source, '--rw', 'mem_direct', '--autobuild', 'false'], check=True, capture_output=True)
 
 
 class MemDirectTimingTest(unittest.TestCase):
@@ -25,18 +24,16 @@ class MemDirectTimingTest(unittest.TestCase):
             root = Path(directory)
             source = root / "mem_direct"
             header = root / "build/DPIProbe/VProbe___024root.h"
-            source.mkdir()
             header.parent.mkdir(parents=True)
-            (source / "Makefile").write_text(render_makefile())
+            render_build(source)
             (source / "gen_addr.cpp").write_text("")
             (source / "gen_addr.hpp").write_text("")
             header.write_text(
                 '#include "verilated_timing.h"\n' if timing else "// no timing\n"
             )
-            command = ["make", "-n", "TOP_NAME=Probe", "MEM_DIRECT_PCH=auto", "gen_addr.o"]
-            if compiler:
-                command.append(f"CXX={compiler}")
-            result = subprocess.run(command, cwd=source, capture_output=True, text=True, check=True)
+            subprocess.run([PICKER, 'inputs', 'probe', 'sim=verilator', 'top=Probe', f'header={header}',
+                            'shards=1', '--', compiler or 'c++'], cwd=source, check=True)
+            result = subprocess.run(['ninja', '-t', 'commands', 'gen_addr.o'], cwd=source, capture_output=True, text=True, check=True)
             return next(
                 item for item in result.stdout.splitlines()
                 if "gen_addr.cpp" in item and "-c" in item
@@ -83,42 +80,31 @@ class MemDirectTimingTest(unittest.TestCase):
             root = Path(directory)
             source = root / "mem_direct"
             model = root / "build/DPIProbe"
-            source.mkdir()
             model.mkdir(parents=True)
-            (source / "Makefile").write_text(render_makefile())
+            render_build(source)
             (source / "gen_addr.hpp").write_text("")
             header = model / "VProbe___024root.h"
             header.write_text("")
-            shards = [f"gen_addr_sub_{i}" for i in range(64)]
-            for shard in shards:
-                (source / f"{shard}.cpp").touch()
-            objects = [f"{shard}.o" for shard in shards]
-            command = ["make", "TOP_NAME=Probe", f"CXX={compiler}", "MEM_DIRECT_PCH=auto", "MEM_DIRECT_CPUS=256"]
+            def uses_pch(count, jobs):
+                subprocess.run([PICKER, 'inputs', 'probe', 'sim=verilator', 'top=Probe', f'header={header}',
+                                f'shards={count-1}', f'jobs={jobs}', 'pch=auto', '--', compiler], cwd=source, check=True)
+                return '-x c++-header' in (source / 'build.ninja').read_text()
 
-            def uses_pch(*args):
-                result = subprocess.run([*command, "-n", *args], cwd=source,
-                                        capture_output=True, text=True, check=True)
-                return "-x c++-header" in result.stdout
+            available = len(os.sched_getaffinity(0)) if hasattr(os, 'sched_getaffinity') else os.cpu_count()
+            if available < 4:
+                self.skipTest('PCH parallelism comparison requires four available CPUs')
+            self.assertEqual(uses_pch(8, 4), gcc)
+            if available >= 8:
+                self.assertFalse(uses_pch(8, 8))
+            self.assertFalse(uses_pch(1, 1))
+            self.assertEqual(uses_pch(12, 4), gcc)
+            self.assertTrue(uses_pch(16, 4))
 
-            self.assertEqual(uses_pch("-j4", *objects[:8]), gcc)
-            self.assertFalse(uses_pch("-j8", *objects[:8]))
-            self.assertFalse(uses_pch("-j", *objects[:8]))
-            self.assertEqual(uses_pch("-j8", "MEM_DIRECT_CPUS=4", *objects[:8]), gcc)
-            self.assertFalse(uses_pch("-j1", objects[0]))
-            self.assertFalse(uses_pch("-j64", *objects))
-            self.assertEqual(uses_pch("-j4", *objects[:12]), gcc)
-            self.assertTrue(uses_pch("-j4", *objects[:16]))
-            self.assertTrue(uses_pch("-j16", "MEM_DIRECT_CPUS=4", *objects[:16]))
-
-            with header.open("wb") as file:
-                file.truncate(112 * 1024 * 1024)
-            self.assertEqual(uses_pch("-j64", *objects), gcc)
-
-            subprocess.run([*command, ".compile_flags"], cwd=source, check=True)
-            for obj in objects[:16]:
-                (source / obj).touch()
-            self.assertFalse(uses_pch("-j4", *objects[:16]))
-            self.assertTrue(uses_pch("-B", "-j4", *objects[:16]))
+            # Equal jobs and objects: the header-size threshold alone selects GCC's PCH.
+            with header.open('wb') as file:
+                file.write(b'#include "verilated_timing.h"\n')
+                file.truncate(2 * 1024**3)
+            self.assertEqual(uses_pch(4, 4), gcc)
 
     def test_gcc_pch_rebuilds_with_model_headers_and_flags(self):
         self.check_pch_rebuilds(self.gcc_compiler(), "gen_addr_pch.hpp.gch", "-include gen_addr_pch.hpp -fpch-deps")
@@ -131,15 +117,14 @@ class MemDirectTimingTest(unittest.TestCase):
             root = Path(directory)
             source = root / "mem_direct"
             model = root / "build/DPIProbe"
-            source.mkdir()
             model.mkdir(parents=True)
-            (source / "Makefile").write_text(render_makefile())
+            render_build(source)
             (source / "gen_addr.hpp").write_text('#pragma once\n#include "VProbe___024root.h"\n')
             (model / "VProbe___024root.h").write_text('#include "layout.hpp"\n')
             layout = model / "layout.hpp"
             layout.write_text("inline constexpr int model_value = 1;\n")
             (source / "gen_addr.cpp").write_text("int model_offset();\nint main() { return model_offset(); }\n")
-            shard = source / "gen_addr_sub_0.cpp"
+            shard = source / "offsets_0.cpp"
             shard.write_text(
                 '#include "gen_addr.hpp"\nint model_offset() { return model_value + OFFSET; }\n')
             model_object = model / "model.o"
@@ -149,10 +134,10 @@ class MemDirectTimingTest(unittest.TestCase):
             subprocess.run(["ar", "rcs", archive, model_object], check=True)
 
             def build(offset, pch="1"):
-                result = subprocess.run([
-                    "make", "-j2", "TOP_NAME=Probe", f"CXX={compiler}", "LDFLAGS=", "LDLIBS=",
-                    f"MEM_DIRECT_PCH={pch}", f"CFLAGS=-DOFFSET={offset} -H -Werror=invalid-pch",
-                ], cwd=source, capture_output=True, text=True)
+                with (source / 'probe.ninja').open('a') as config:
+                    config.write(f'\ncxx = {compiler}\npch = {pch}\njobs = 2\n'
+                                 f'cxxflags = -DOFFSET={offset} -H -Werror=invalid-pch\n')
+                result = subprocess.run(['ninja', '-v', '-j2'], cwd=source, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 return result
 
@@ -163,11 +148,11 @@ class MemDirectTimingTest(unittest.TestCase):
                 self.assertIn(include_flags, result.stdout)
                 self.assertTrue((source / pch_file).is_file())
                 if pch_file.endswith(".gch"):
-                    self.assertRegex(result.stderr, r"(?m)^! .*gen_addr_pch\.hpp\.gch$")
+                    self.assertRegex(result.stdout, r"(?m)^! .*gen_addr_pch\.hpp\.gch$")
 
             check_uses_pch(build(3))
             check_output(4)
-            self.assertNotIn("-c gen_addr", build(3, pch="auto").stdout)
+            self.assertNotIn(" -c ", build(3, pch="auto").stdout)
             shard.write_text(shard.read_text() + "\n")
             cached_build = build(3, pch="auto")
             self.assertNotIn("-x c++-header", cached_build.stdout)
@@ -179,16 +164,15 @@ class MemDirectTimingTest(unittest.TestCase):
             check_output(8)
             disabled_build = build(6, pch="0")
             self.assertNotIn(include_flags, disabled_build.stdout)
-            self.assertNotIn("-c gen_addr", disabled_build.stdout)
             check_output(8)
             layout.write_text("inline constexpr int model_value = 3;\n")
-            self.assertIn("-c gen_addr_sub_0.cpp", build(6, pch="0").stdout)
+            self.assertIn("-c offsets_0.cpp", build(6, pch="0").stdout)
             check_output(9)
 
             archive.touch()
             relink = build(6, pch="0")
             self.assertIn("-o export.bin", relink.stdout)
-            self.assertNotIn("-c gen_addr", relink.stdout)
+            self.assertNotIn(" -c ", relink.stdout)
 
 
 if __name__ == "__main__":

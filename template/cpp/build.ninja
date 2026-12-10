@@ -1,0 +1,23 @@
+# `ninja test` runs the program built from cpp/example.cpp.
+sdk_subdir = include
+sdk_copy = include
+sdk_libs = libxspcomm.*
+dpi_dir = $package_dir
+public_headers = dut_base.hpp dut_type.hpp
+model_headers = 1
+build example.cpp: copy cpp/example.cpp
+build $package_dir/UT_$top.hpp: copy cpp/dut.hpp
+build $package_dir/UT_$top.cpp: copy cpp/dut.cpp
+build cpp-headers: phony $package_dir/UT_$top.hpp binding-dpi-headers
+
+build build/binding/dut.o: cxx $package_dir/UT_$top.cpp | cpp-headers
+  extra = -I$package_dir -DENABLE_XCOROUTINE=true
+build build/binding/example.o: cxx example.cpp | cpp-headers
+  extra = -I$package_dir -DENABLE_XCOROUTINE=true
+build $package_dir/UT${top}_example: link build/binding/dut.o build/binding/example.o | binding-libs link-inputs
+  libs = -L$package_dir -lUT$top $binding_runtime_flags
+
+build package: phony $package_dir/UT${top}_example $package_dir/$top.xscfg runtime-files binding-libs
+build test: run package
+  cmd = ./$package_dir/UT${top}_example
+  label = Test UT_$top

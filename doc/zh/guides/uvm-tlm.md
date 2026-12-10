@@ -14,7 +14,8 @@ picker pack example/Pack/adder_trans.sv --example
 
 ```text
 uvmpy/
-├── Makefile
+├── build.ninja
+├── uvm.ninja
 ├── example.py
 ├── example.sv
 └── adder_trans/
@@ -42,13 +43,13 @@ picker pack --from-rtl example/Adder/Adder.v --name Adder \
 
 ## 编译和运行
 
-生成的示例 Makefile 使用 VCS、UVM、UVMC 和 SystemC，并通过 Verdi PLI 记录波形。准备好工具环境后，设置 `VCS_HOME`、`UVM_HOME`、`UVMC_HOME`、`VERDI_HOME`，确认 `vcs`、`vlogan`、`syscan`、SWIG 和 Python 开发工具可执行，然后运行：
+示例使用 VCS、UVM、UVMC 和 SystemC，通过 Verdi PLI 记录波形。设置 `VCS_HOME`、`UVM_HOME`、`UVMC_HOME`、`VERDI_HOME` 并准备好 `vcs`、`vlogan`、`syscan`、SWIG 和 Python 开发工具，即可运行 Ninja。
 
 ```sh
-make -C uvmpy
+ninja -C uvmpy
 ```
 
-Makefile 会编译桥接库、编译 UVM 环境，并执行 `example.py`。TLM SDK 默认从安装目录中的 `share/xspcomm/tlm` 查找；单独安装 SDK 时，可通过 `XSP_COMM_TLM` 指定路径。
+Ninja 编译桥接库和 UVM 环境，然后运行 `example.py`。Picker 默认从安装目录中的 `share/xspcomm/tlm` 查找 TLM SDK。单独安装 SDK 时可通过 `XSP_COMM_TLM` 指定路径。
 
 ## 接入已有 testbench
 

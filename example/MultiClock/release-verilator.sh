@@ -13,4 +13,4 @@ else
     exit
 fi
 
-cd "$OUT_DIR" && make EXAMPLE=ON
+ninja -C "$OUT_DIR" test

@@ -1,0 +1,47 @@
+modeldir = build/DPI$top
+simulator_define = -DUSE_VERILATOR
+
+rule verilator_version
+  command = $picker inputs verilator-version tool=$verilator aggregates=$aggregates
+  restat = 1
+  description = Check Verilator
+build build/verilator.version: verilator_version $simulator_file
+
+rule translate
+  command = env PATH=$sim_path $sim_env $verilator --cc --MMD --no-skip-identical --make gmake --Mdir "$$PWD/$modeldir" $
+      --prefix V$top --top-module ${top}_top -Wno-fatal -O3 --instr-count-dpi 0 -I. -f filelist.f $
+      -CFLAGS "-fPIC -ftls-model=global-dynamic -fno-strict-aliasing -march=native -std=c++20" $
+      $export_simflags $simflags $feature_flags ${top}_top.sv && $
+      $picker inputs rtl-deps sim=$sim top=$top target=$rtl root=$root_header dpi=$dpi_header
+  depfile = build/rtl.d
+  restat = 1
+  description = Verilate ${top}_top.sv
+build $rtl | $root_header $dpi_header: translate filelist.f ${top}_top.sv | build/verilator.version
+
+# Verilator owns its C++ files. Use its generated makefile and the same compiler
+# and optimization settings as the DUT. Invalidate its objects if those flags change.
+rule model_flags
+  command = : $cxx $ar $export_cxxflags $cxxflags $opt_fast $opt_slow $opt_global && $
+      find $modeldir -maxdepth 1 \( -name '*.o' -o -name '*.a' -o -name '*.gch' \) -delete && touch $out
+  description = Update model compiler flags
+build build/model-flags.stamp: model_flags || $rtl
+
+rule verilator_archive
+  command = $
+      env PATH=$sim_path $sim_env make -C $modeldir -f V${top}.mk -j$jobs OBJCACHE= CXX="$cxx" AR="$ar" $
+        OPT_FAST="$export_cxxflags $cxxflags $opt_fast" OPT_SLOW="$export_cxxflags $cxxflags $opt_slow" $
+        OPT_GLOBAL="$export_cxxflags $cxxflags $opt_global" VM_PARALLEL_BUILDS=1 && $
+      cp $modeldir/libV${top}.a $out.tmp && $ar rcs $out.tmp $runtime_objects && mv $out.tmp $out && $
+      $picker inputs archive-deps top=$top target=$out
+  depfile = build/archive.d
+  description = Build Verilated $top library
+build $model_archive: verilator_archive $rtl build/model-flags.stamp
+
+model_libs = $load_model_archive $sim_libs -lz -ldl
+build build/$dut_library: shared build/dut_base.o | $model_archive link-inputs
+  libs = $model_libs
+probe_model_libs = $model_libs
+
+build verilator-coverage: run
+  cmd = verilator_coverage -write-info coverage.info V${top}_coverage.dat && genhtml coverage.info --output-directory coverage
+  label = Coverage report

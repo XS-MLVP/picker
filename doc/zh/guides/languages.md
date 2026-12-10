@@ -21,8 +21,8 @@ Java/Scala 需要 JDK；Scala 还需要 Scala 工具链；Go 需要 Go 编译器
 
 ```sh
 picker export example/Adder/Adder.v --sname Adder --lang cpp \
-    --tdir build/AdderCpp --autobuild false
-make -C build/AdderCpp -j4
+    --tdir build/AdderCpp -j 4 --autobuild false
+ninja -C build/AdderCpp -j4
 ```
 
 先用仓库中对应语言的 `example/Adder/example.*` 熟悉生成接口，再替换为自己的设计和测试。

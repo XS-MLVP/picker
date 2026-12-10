@@ -12,7 +12,6 @@
 #include <unordered_set>
 #include "picker.hpp"
 #include "codegen/lib.hpp"
-#include "codegen/mem_direct.hpp"
 #include "codegen/cpp.hpp"
 #include "codegen/python.hpp"
 #include "codegen/java.hpp"
@@ -26,15 +25,15 @@
 #include "parser/internalcfg.hpp"
 #include "parser/sv.hpp"
 #include "parser/uvm.hpp"
-#include "parser/verilator_trace.hpp"
-#include "parser/native_layout.hpp"
 #include "config_database.hpp"
 #include "rtl_config.hpp"
+#include "build/ninja.hpp"
 
 picker::main_opts main_opts;
 picker::export_opts export_opts;
 picker::pack_opts pack_opts;
-char *picker::lib_random_hash;
+static char empty_dpi_hash[] = ""; // Reading port metadata does not emit DPI functions.
+char *picker::lib_random_hash = empty_dpi_hash;
 std::map<std::string, std::string> lang_lib_map  = {{"cpp", "lib"},
                                                     {"java", "java/xspcomm-java.jar"},
                                                     {"scala", "scala/xspcomm-scala.jar"},
@@ -307,6 +306,17 @@ int show_xcom_lib_location()
 
 namespace {
 
+    void require_template_files(const std::filesystem::path &directory,
+                                std::initializer_list<std::filesystem::path> files)
+    {
+        for (const auto &file : files) {
+            const auto path = directory / file;
+            if (!std::filesystem::is_regular_file(path)) {
+                PK_FATAL("Missing required template: %s", path.c_str());
+            }
+        }
+    }
+
     std::vector<std::string> split_cli_tokens(const std::string &text)
     {
         std::vector<std::string> tokens;
@@ -515,29 +525,32 @@ namespace {
         for (const auto &kept : lines) { output << kept << "\n"; }
     }
 
-    // Run make in the export directory without a shell: target_dir is user
-    // input, so shell interpolation could execute metacharacters. fork/execvp
-    // keeps the path out of shell syntax.
-    int run_make(const std::string &directory)
+    // Keep the export path and arguments out of shell syntax.
+    int run_in_directory(const std::string &directory, std::initializer_list<const char *> args)
     {
+        std::vector<char *> argv;
+        for (auto arg : args) argv.push_back(const_cast<char *>(arg));
+        argv.push_back(nullptr);
         std::fflush(nullptr);
         const pid_t pid = fork();
-        if (pid < 0) { PK_FATAL("Failed to fork make: %s", std::strerror(errno)); }
+        if (pid < 0) { PK_FATAL("Failed to fork %s: %s", argv[0], std::strerror(errno)); }
         if (pid == 0) {
             if (chdir(directory.c_str()) != 0) {
                 PK_OUTPUT(stderr, "Failed to enter target directory '%s': %s\n", directory.c_str(),
                           std::strerror(errno));
                 _exit(127);
             }
-            // execvp searches PATH, matching the previous shell lookup.
-            char *const argv[] = {const_cast<char *>("make"), nullptr};
-            execvp(argv[0], argv);
-            PK_OUTPUT(stderr, "Failed to execute make: %s\n", std::strerror(errno));
+            execvp(argv[0], argv.data());
+            if (errno == ENOENT) {
+                PK_OUTPUT(stderr, "Cannot find %s on PATH. Install Ninja 1.10 or newer to build the exported project.\n", argv[0]);
+            } else {
+                PK_OUTPUT(stderr, "Failed to execute %s: %s\n", argv[0], std::strerror(errno));
+            }
             _exit(127);
         }
         int status = 0;
         while (waitpid(pid, &status, 0) < 0) {
-            if (errno != EINTR) { PK_FATAL("Failed to wait for make: %s", std::strerror(errno)); }
+            if (errno != EINTR) { PK_FATAL("Failed to wait for %s: %s", argv[0], std::strerror(errno)); }
         }
         if (WIFEXITED(status)) { return WEXITSTATUS(status); }
         if (WIFSIGNALED(status)) { PK_MESSAGE("Build terminated by signal %d", WTERMSIG(status)); }
@@ -634,18 +647,24 @@ int check_picker_support()
 int main(int argc, char **argv)
 {
     check_debug();
-    const bool inspecting_config = argc > 1 && std::string_view(argv[1]) == "config";
+    const bool build_inputs = argc > 1 && std::string_view(argv[1]) == "inputs";
+    const bool inspecting_config = build_inputs || (argc > 1 && std::string_view(argv[1]) == "config");
     if(picker::appimage::is_running_as_appimage()) {
         if (!inspecting_config) PK_MESSAGE("Running as AppImage");
         picker::appimage::initialize();
     } else if (!inspecting_config) {
         PK_MESSAGE("Running as normal executable");
     }
+    if (build_inputs) {
+        try { return picker::build::inputs({argv + 2, argv + argc}); }
+        catch (const std::exception &e) { std::cerr << "picker inputs: " << e.what() << '\n'; return 1; }
+    }
     CLI::App app{"XDut Generate. \n"
                  "Convert DUT(*.v/*.sv) to C++ DUT libs.\n"};
     set_options_main(app);
     set_options_export_rtl(app);
     set_options_pack_message(app);
+    app.add_subcommand("inputs", "Resolve build inputs for an exported Ninja project");
     std::string config_path, config_section, config_name;
     auto config_app = app.add_subcommand("config", "Inspect a single-file XSCFG database (JSON to stdout)");
     config_app->add_option("file", config_path)->required();
@@ -717,67 +736,28 @@ int main(int argc, char **argv)
     // subcommand export
     if (app.get_subcommand_ptr("export")->parsed()) {
 
-        // render mem_direct depends on the verilator codegen, so we need to render it between verilator and dut_base
-        if(export_opts.source_dir.ends_with("/mem_direct")){
-            PK_MESSAGE("Rendering mem_direct");         
-            // picker is invoked by codegen Makefile, so the export_opts.file is NOT sv but the Verilator CPP (for now).
-            std::string source_file = export_opts.file[0];
-            std::vector<std::string> declarations;
-            std::vector<picker::cpp_variableInfo> vars;
+        if (export_opts.source_dir.empty()) { PK_FATAL("Cannot find Picker templates. Install them or pass --sdir <template-directory>."); }
+        auto templates = std::filesystem::path(export_opts.source_dir).lexically_normal();
+        if (templates.filename().empty()) templates = templates.parent_path();
+        std::string sdk_error;
+        if (picker::get_xcomm_lib("lib", sdk_error).empty()) { PK_FATAL("%s", sdk_error.c_str()); }
+        if (templates.filename() == "mem_direct") {
+            if (export_opts.file.empty() || export_opts.source_module_name_list.empty())
+                PK_FATAL("Address export requires a generated header and --sname");
+            require_template_files(templates, {"probe.ninja", "gen_addr.hpp", "gen_addr.cpp"});
+            const auto db = std::filesystem::path(export_opts.target_dir).parent_path() /
+                            (export_opts.source_module_name_list.front() + ".xscfg");
+            try { picker::build::generate_offsets(export_opts, db); }
+            catch (const std::exception &e) { PK_FATAL("%s", e.what()); }
+            return 0;
+        }
 
-            auto readVarDeclarations = picker::parser::GetReadVarDeclarations(export_opts.sim);
-            auto processDeclarations = picker::parser::GetProcessDeclarations(export_opts.sim);
-            declarations = readVarDeclarations(source_file);
-            vars = processDeclarations(declarations);
-            if (vars.empty()) {
-                PK_FATAL("No addressable variables were parsed from %s "
-                         "(%zu declarations). The generated header format is probably "
-                         "newer than this Picker version supports.",
-                         source_file.c_str(), declarations.size());
-            }
-
-            const auto trace_files = picker::parser::verilator::findTraceFiles(source_file);
-            picker::parser::trace_parse_result trace_result;
-            if (trace_files.empty()) {
-                PK_MESSAGE("Trace files not found near %s, skipping trace-derived signal map", source_file.c_str());
-            } else {
-                PK_MESSAGE("Parsing %zu trace file(s)", trace_files.size());
-                trace_result = picker::parser::verilator::processTraceFiles(source_file, trace_files, vars);
-                if (trace_result.signals.empty()) {
-                    PK_FATAL("Trace files were found, but no usable signal mappings could be built "
-                             "(decl=%zu, value=%zu, matched_slots=%zu). "
-                             "This likely means trace was generated in an unsupported Verilator format/version.",
-                             trace_result.decl_count, trace_result.value_count, trace_result.matched_slot_count);
-                }
-            }
-
-            // Semantic metadata belongs to this generated project, not to the
-            // host installation. Match only retained native variables: RTL
-            // declarations alone are not evidence of addressable storage.
-            const auto layout_file = std::filesystem::path(export_opts.target_dir).parent_path() /
-                                     (export_opts.source_module_name_list[0] + ".xscfg");
-            auto native_types = nlohmann::json::object();
-            if (std::filesystem::exists(layout_file)) {
-                picker::config::db::Database input(layout_file.string());
-                auto layouts = nlohmann::json{{"version", 1}, {"types", nlohmann::json::object()}, {"signals", nlohmann::json::object()}};
-                input.each('t', [&](const auto &id, const auto &v) { layouts["types"][id] = picker::config::decode(v); });
-                input.each('c', [&](const auto &name, const auto &v) { layouts["signals"][name] = picker::config::decode(v); });
-                if (export_opts.sim == "verilator")
-                    native_types = picker::parser::bind_native_layouts(source_file, layouts, vars, trace_result.signals);
-                picker::config::db::Writer updated(input.model());
-                updated.copy(input, "mct");
-                for (const auto &signal : trace_result.signals) {
-                    auto node = nlohmann::json{{"kind", signal.kind}, {"type", signal.type},
-                        {"rtl_width", signal.width}, {"source", signal.root_name},
-                        {"expr", signal.source_expr}, {"value", signal.source_expr}, {"deps", nlohmann::json::array()}};
-                    for (const auto &dep : signal.deps) node["deps"].push_back(dep.name);
-                    updated.add('q', signal.name, picker::config::encode(node));
-                }
-                updated.write(layout_file.string());
-            }
-
-            picker::codegen::render_md_addr_generator(vars, export_opts, native_types);
-            exit(0);
+        require_template_files(templates, {"lib/dut.ninja", "lib/config.ninja", export_opts.language + "/build.ninja",
+                                           "lib/rules/compile_link.ninja", "lib/rules/simulators/" + export_opts.sim + ".ninja"});
+        if (export_opts.rw_type == picker::SignalAccessType::MEM_DIRECT)
+            require_template_files(templates, {"lib/rules/offsets.ninja", "mem_direct/gen_addr.hpp", "mem_direct/gen_addr.cpp"});
+        if (export_opts.language == "python" && picker::get_xcomm_lib("python/xspcomm", sdk_error).empty()) {
+            PK_FATAL("%s", sdk_error.c_str());
         }
 
         std::vector<picker::sv_module_define> sv_module_result; // sv signal pins
@@ -812,16 +792,21 @@ int main(int argc, char **argv)
             };
         func_map[export_opts.language](export_opts, sv_pin_result, internal_signal_result, signal_tree_json);
 
-        // build the result with make
+        const auto jobs = std::to_string(export_opts.build_threads ? export_opts.build_threads : picker::build::cpu_count());
+        const auto build_command = "ninja -C " + picker::build::shell_arg(export_opts.target_dir) + " -j" + jobs;
         if (export_opts.autobuild) {
-            if (run_make(export_opts.target_dir) != 0) {
-                PK_MESSAGE("Build failed");
-                exit(1);
+            if (run_in_directory(export_opts.target_dir, {"ninja", "-j", jobs.c_str()}) != 0) {
+                PK_ERROR("Build failed. After fixing the error above, resume with:\n  %s", build_command.c_str());
+                return 1;
             }
+            PK_MESSAGE("Build complete: %s", export_opts.target_dir.c_str());
+        } else {
+            PK_MESSAGE("Project generated. To build it, run:\n  %s", build_command.c_str());
         }
         // subcommand pack
     } else if (app.get_subcommand_ptr("pack")->parsed()) {
 
+        if (picker::get_template_path().empty()) { PK_FATAL("Cannot find the installed Picker templates for pack."); }
         // Validate every user-supplied name before any filesystem change. The
         // CLI checks already reject bad -n/-r values while parsing; repeating
         // the check here also covers empty vector elements, which CLI11 skips.

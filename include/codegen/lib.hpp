@@ -7,12 +7,11 @@
 
 namespace picker { namespace codegen {
 
-    /// @brief render all files in src_dir to dst_dir recursively
-    /// @param src_dir
-    /// @param dst_dir
-    /// @param data
-    /// @param env
-    void recursive_render(std::string &src_dir, std::string &dst_dir, nlohmann::json &data, inja::Environment &env);
+    // Render source templates and copy Ninja rules verbatim.
+    void recursive_render(const std::filesystem::path &source, const std::filesystem::path &destination,
+                          const nlohmann::json &data, inja::Environment &env,
+                          const std::set<std::filesystem::path> &skip = {});
+    void rebuild_port_database(export_opts &opts, const std::filesystem::path &path);
 
     std::string signal_name(const picker::sv_signal_define &pin);
 

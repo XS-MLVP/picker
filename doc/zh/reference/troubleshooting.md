@@ -1,8 +1,10 @@
 # 故障排查
 
-先保留完整导出命令和第一条错误。解析器、编译器或模拟器通常会在后续 `make` 报错之前给出具体原因。
+先保留完整导出命令和第一条错误。解析器、编译器或模拟器通常会在 Ninja 停止构建之前给出具体原因。
 
 ## 导出和编译
+
+教程如果已经生成 `build/docs-adder/Adder`，编译中途失败时，解决第一条错误后从仓库根目录运行 `ninja -C build/docs-adder/Adder -j2`。看到 `no work to do` 表示工程已经编好。只有要重新生成工程时才需要换一个新的 `--tdir`。
 
 | 检查项 | 检查与处理 |
 | --- | --- |
@@ -11,6 +13,9 @@
 | include 路径 | 将头文件目录写入 filelist 的 `+incdir+`，检查相对路径 |
 | 端口位宽 | 检查顶层参数、宏定义和展开后的接口文件 |
 | SWIG 与编译器 | 检查 PATH，并按[安装指南](../guides/installation.md)准备工具 |
+| `Cannot find ninja on PATH` | Ubuntu 安装 `ninja-build`，或在当前 Python 环境安装 `ninja`，再用 `ninja --version` 确认 |
+| `Cannot run simulator 'verilator'` | 在同一个终端运行 `verilator --version`。安装 Verilator，或在导出的 `config.ninja` 里将 `simulator` 设为它的可执行文件绝对路径 |
+| `Python.h: No such file or directory` | 安装与当前 Python 对应的开发头文件；Ubuntu 系统默认的 Python 对应 `python3-dev` |
 | 语言资源 | 查看 `picker --check` 对应条目，构建所需语言绑定 |
 
 ## Python 导入和信号访问

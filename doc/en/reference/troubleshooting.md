@@ -1,8 +1,10 @@
 # Troubleshooting
 
-Keep the complete export command and the first error. The parser, compiler, or simulator usually reports the specific cause before a later `make` failure.
+Keep the complete export command and the first error. The parser, compiler, or simulator usually reports the specific cause before Ninja stops the build.
 
 ## Export and compilation
+
+If the tutorial build fails after creating `build/docs-adder/Adder`, fix the first error, then run `ninja -C build/docs-adder/Adder -j2` from the repository root. `no work to do` means the build is up to date. Only choose a fresh `--tdir` if you want to generate a new project.
 
 | Check | Action |
 | --- | --- |
@@ -11,6 +13,9 @@ Keep the complete export command and the first error. The parser, compiler, or s
 | Include paths | Add the directory with `+incdir+` in the file list and check relative paths |
 | Port widths | Check top-level parameters, macros, and the elaborated interface |
 | SWIG and compiler | Check PATH and prepare the tools in [installation](../guides/installation.md) |
+| `Cannot find ninja on PATH` | Install `ninja-build` on Ubuntu or `ninja` in your Python environment, then check `ninja --version` |
+| `Cannot run simulator 'verilator'` | Run `verilator --version` in the same terminal. Install Verilator or set `simulator = /absolute/path/to/verilator` in the exported `config.ninja` |
+| `Python.h: No such file or directory` | Install the development headers for the Python used to build the module (`python3-dev` for Ubuntu's default Python) |
 | Language resources | Inspect the corresponding `picker --check` entry and build the required bindings |
 
 ## Python imports and signals

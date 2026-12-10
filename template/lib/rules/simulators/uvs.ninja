@@ -1,0 +1,18 @@
+dpi_header = build/uvs_dpi.hpp
+simulator_define = -DUSE_UVS
+rule translate
+  command = export PATH=$sim_path $sim_env && set -- $export_simflags $simflags $feature_flags && $
+      cov=$coverage_enabled && for arg do [ "$$arg" != -covdir ] || cov=0; done && $
+      if [ "$$cov" = 1 ]; then set -- "$$@" -covdir "$$PWD/$top.cdb"; fi && $
+      cp ${top}_top.sv filelist.f pli.tab build/ && $
+      (cd build && $uvs -ddb -debug r -sv -Xair opt.jemalloc=0 -Xair slave_mode -Xair sim_entry=UvsMain $
+       -l uvs_compile.log -timescale=1ns/1ps -top ${top}_top ${top}_top.sv -f filelist.f -o libDPI$top.so "$$@" $vendor_cflags) && $
+      touch $dpi_header && $picker inputs rtl-deps sim=$sim top=$top target=$rtl -- "$$@"
+  depfile = build/rtl.d
+  restat = 1
+  description = UVS ${top}_top.sv
+build $rtl | $dpi_header: translate filelist.f ${top}_top.sv pli.tab | $simulator_file
+
+build build/$dut_library: shared build/dut_base.o | build/libDPI$top.so link-inputs
+  libs = -Lbuild -lDPI$top -Wl,-rpath,$origin $sim_libs -lz -ldl
+vendor_binding_flags = -lDPI$top

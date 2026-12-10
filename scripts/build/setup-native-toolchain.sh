@@ -10,7 +10,7 @@ sudo apt-get install -y --no-install-recommends \
   ca-certificates tzdata gnupg build-essential git wget curl \
   python3 python3-pip python3-venv python3-dev libpython3-dev \
   pkg-config libpcre3-dev libpcre2-dev libfl-dev \
-  bison flex gperf clang g++ ninja-build zlib1g-dev liblz4-dev \
+  bison flex gperf clang g++ ninja-build zlib1g-dev liblz4-dev libgmp-dev \
   autoconf automake libtool help2man openjdk-17-jdk
 
 wget -O - https://apt.kitware.com/keys/kitware-archive-latest.asc 2>/dev/null | \

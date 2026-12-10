@@ -1,31 +1,38 @@
 # Picker
 
 [![PyPI](https://img.shields.io/pypi/v/uc-picker?style=flat-square&logo=pypi&logoColor=white)](https://pypi.org/project/uc-picker/)
-[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue?style=flat-square&logo=python&logoColor=white)](https://github.com/XS-MLVP/picker/blob/master/doc/en/guides/installation.md)
+[![Python](https://img.shields.io/badge/python-3.11%E2%80%933.14-blue?style=flat-square&logo=python&logoColor=white)](doc/en/guides/installation.md)
 [![PR CI](https://img.shields.io/github/actions/workflow/status/XS-MLVP/picker/ci.yml?event=pull_request&style=flat-square&label=PR%20CI&logo=github)](https://github.com/XS-MLVP/picker/actions/workflows/ci.yml?query=event%3Apull_request)
 [![License](https://img.shields.io/badge/license-MulanPSL--2.0-blue?style=flat-square)](https://github.com/XS-MLVP/picker/blob/master/LICENSE)
-[![Docs](https://img.shields.io/badge/docs-Guide-0A7EA4?style=flat-square)](https://github.com/XS-MLVP/picker/blob/master/doc/en/index.md)
+[![Docs](https://img.shields.io/badge/docs-Guide-0A7EA4?style=flat-square)](doc/en/index.md)
 [![GitHub Stars](https://img.shields.io/github/stars/XS-MLVP/picker?style=social)](https://github.com/XS-MLVP/picker)
 
-English | [中文](https://github.com/XS-MLVP/picker/blob/master/README.zh.md)
+English | [中文](README.zh.md)
 
 Picker exports Verilog/SystemVerilog designs as Python, C++, Java, Scala, Go, or Lua modules, so you can write hardware tests in a familiar language. Tests can read and write signals, advance clocks, check results, and save waveforms. Picker also generates transaction bridges between Python and UVM.
 
 The Python distribution is `uc-picker`; the command remains `picker`. It depends on `uc-xcomm` and SWIG.
 
-With Verilator 5.026 or newer, fixed-size unpacked array ports are exposed with RTL indices in all six language bindings, using indexed DPI accessors or native memory layout. See [export unpacked array ports](https://github.com/XS-MLVP/picker/blob/master/doc/en/guides/export.md#export-unpacked-array-ports).
+With Verilator 5.026 or newer, fixed-size unpacked array ports are exposed with RTL indices in all six language bindings, using indexed DPI accessors or native memory layout. See [export unpacked array ports](doc/en/guides/export.md#export-unpacked-array-ports).
 
 ## Get started
 
-[Install Picker](https://github.com/XS-MLVP/picker/blob/master/doc/en/guides/installation.md), then follow the [adder tutorial](https://github.com/XS-MLVP/picker/blob/master/doc/en/tutorials/first-dut.md) to run your first test. From the repository root, export a Python module:
+[Install Picker](doc/en/guides/installation.md), then run this from the checkout containing `example/Adder/Adder.v`. Picker builds the Python module for you:
 
 ```sh
 picker export example/Adder/Adder.v --sname Adder --lang python \
-    --sim verilator --tdir build/docs-adder/Adder --autobuild false
-make -C build/docs-adder/Adder -j4
+    --sim verilator --tdir build/docs-adder/Adder -j 2
+PYTHONPATH=build/docs-adder python3 - <<'PY'
+from Adder import DUTAdder
+dut = DUTAdder()
+dut.a.value, dut.b.value, dut.cin.value = 2, 3, 1
+dut.Step(1)
+print(f"sum={dut.sum.value}, cout={dut.cout.value}")
+dut.Finish()
+PY
 ```
 
-Create a test in the generated package's parent directory to assign inputs by port name and check outputs. The tutorial includes a complete script and expected results.
+Look for **`sum=6, cout=0`**. You can now change the Python inputs and run the test again without recompiling. The [adder tutorial](doc/en/tutorials/first-dut.md) adds checks for carry and overflow.
 
 ## VCS integration
 
@@ -44,11 +51,11 @@ rebuild existing DUT packages after upgrading.
 
 ## Documentation
 
-[English documentation](https://github.com/XS-MLVP/picker/blob/master/doc/en/index.md) · [完整中文文档](https://github.com/XS-MLVP/picker/blob/master/doc/zh/index.md)
+[English documentation](doc/en/index.md) · [完整中文文档](doc/zh/index.md)
 
-- Use Picker: [export RTL](https://github.com/XS-MLVP/picker/blob/master/doc/en/guides/export.md), [clocks and waveforms](https://github.com/XS-MLVP/picker/blob/master/doc/en/guides/simulation.md), [internal signals](https://github.com/XS-MLVP/picker/blob/master/doc/en/guides/internal-signals.md), [languages](https://github.com/XS-MLVP/picker/blob/master/doc/en/guides/languages.md), [UVM](https://github.com/XS-MLVP/picker/blob/master/doc/en/guides/uvm-tlm.md).
-- Look up an interface: [CLI](https://github.com/XS-MLVP/picker/blob/master/doc/en/reference/cli.md), [DUT API](https://github.com/XS-MLVP/picker/blob/master/doc/en/reference/dut-api.md), [troubleshooting](https://github.com/XS-MLVP/picker/blob/master/doc/en/reference/troubleshooting.md).
-- Develop Picker: [how it works](https://github.com/XS-MLVP/picker/blob/master/doc/en/explanation/architecture.md), [contributing and tests](https://github.com/XS-MLVP/picker/blob/master/CONTRIBUTING.md), [documentation and Wiki](https://github.com/XS-MLVP/picker/blob/master/doc/en/development/documentation.md).
+- Use Picker: [export RTL](doc/en/guides/export.md), [clocks and waveforms](doc/en/guides/simulation.md), [internal signals](doc/en/guides/internal-signals.md), [languages](doc/en/guides/languages.md), [UVM](doc/en/guides/uvm-tlm.md).
+- Look up an interface: [CLI](doc/en/reference/cli.md), [DUT API](doc/en/reference/dut-api.md), [troubleshooting](doc/en/reference/troubleshooting.md).
+- Develop Picker: [how it works](doc/en/explanation/architecture.md), [contributing and tests](CONTRIBUTING.md), [documentation and Wiki](doc/en/development/documentation.md).
 
 ## Community
 

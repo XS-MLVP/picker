@@ -107,7 +107,6 @@ namespace picker { namespace codegen {
         std::string src_dir         = opts.source_dir + "/lua";
         std::string dst_dir         = opts.target_dir + "/lua";
         std::string dst_module_name = opts.target_module_name;
-        std::string simulator       = opts.sim;
 
         // Codegen Buffers
         std::string xdata_init, xdata_bindrw, xport_add, cascaded_signals;
@@ -122,20 +121,9 @@ namespace picker { namespace codegen {
         std::string array_declarations;
         render_array_ports(external_pin, "lua", array_declarations, cascaded_signals, &names);
 
-        // Simulator
-        std::transform(simulator.begin(), simulator.end(), simulator.begin(),
-                       [](unsigned char c) { return std::toupper(c); });
         // Set global render data
         nlohmann::json data;
 
-        std::string erro_message;
-        auto lua_location = picker::get_xcomm_lib("lua", erro_message);
-        if (lua_location.empty()) { PK_FATAL("%s\n", erro_message.c_str()); }
-        auto cpplib_location = picker::get_xcomm_lib("lib", erro_message);
-        if (cpplib_location.empty()) { PK_FATAL("%s\n", erro_message.c_str()); }
-
-        data[tags::xspcomm_lib]     = cpplib_location;
-        data[tags::xspcomm_lua]     = lua_location;
         data[tags::top_module_name] = dst_module_name;
 
         data[tags::xdata_init]         = xdata_init;
@@ -143,7 +131,6 @@ namespace picker { namespace codegen {
         data[tags::xport_add]          = xport_add;
         data[tags::xport_cascaded_sgn] = cascaded_signals;
 
-        data[tags::copy_xspcomm_lib] = opts.cp_lib;
         data[tags::simulator]        = opts.sim;
 
         // Render

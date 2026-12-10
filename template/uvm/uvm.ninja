@@ -1,0 +1,43 @@
+interpreter = python3
+rule configure
+  command = $picker inputs uvm pkg=$pkg sdk=$sdk_root rtl=$rtl_arg -- $transactions
+  depfile = $builddir/sdk.d
+  generator = 1
+  restat = 1
+rule copy
+  command = cp -fL $in $out
+
+rule swig
+  command = swig '-DMODULE_NAME="tlm_pbsb"' -python -c++ -DUSE_VCS -I$sdk_include -MMD -MF $builddir/swig.d -MT $out -outdir $pkg -o $out $in
+  depfile = $builddir/swig.d
+  deps = gcc
+
+# Compile the SystemC bridge before vlogan. Changes to a transaction only
+# invalidate vlogan and elaboration, not SWIG or the C++ bridge.
+rule syscan
+  command = syscan -cpp g++ -cc gcc -full64 -cflags -g -cflags -DVCS -cflags -I. -tlm2 $
+      -cflags -I$vcs_arg/include/systemc232/tlm_utils -cflags -I$uvmc_arg/src/connect/sc $
+      -cflags -DUSE_VCS -cflags -I"$$($interpreter -c 'import sysconfig; print(sysconfig.get_path("include"))')" $
+      -cflags -I$sdk_include -Mdir=$builddir $in && touch $out
+
+rule vlogan
+  command = vlogan -q -full64 -sverilog +incdir+$uvm_arg/src +incdir+$uvmc_arg/src/connect/sv $
+      -timescale=1ns/1ps +define+UVM_OBJECT_MUST_HAVE_CONSTRUCTOR +incdir+$pkg $in -Mdir=$builddir && touch $out
+
+rule elaborate
+  command = vcs -sysc=deltasync -lca -full64 -sysc -cpp g++ -cc gcc -timescale=1ns/1ps $
+      -P $pli_arg/novas.tab $pli_arg/pli.a -CFLAGS -DVCS $uvm_arg/src/dpi/uvm_dpi.cc $
+      -e VcsMain sv_main $vcs_arg/linux64/lib/vcs_tls.o -slave -o $out -Mdir=$builddir
+
+build build.ninja | $builddir/configured: configure uvm.ninja | $picker_file
+build $builddir/tlmps.cpp | $pkg/tlm_pbsb.py: swig $tlm/python.i
+build $builddir/syscan.stamp: syscan $uvmc/src/connect/sc/uvmc.cpp $tlm/pubsub.cpp $builddir/tlmps.cpp
+build $pkg/_tlm_pbsb.so: elaborate $builddir/syscan.stamp $builddir/vlogan.stamp | $pli/novas.tab $pli/pli.a $uvm/src/dpi/uvm_dpi.cc $vcs/linux64/lib/vcs_tls.o
+
+rule example
+  command = cd $pkg && LD_PRELOAD=./_tlm_pbsb.so $interpreter ../example.py
+build comp: phony $pkg/_tlm_pbsb.so $pkg/tlm_pbsb.py
+build copy_xspcomm: phony sdk-files
+build run: example comp copy_xspcomm example.py
+build all: phony run
+default all

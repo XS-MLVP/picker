@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/common.sh"
 
-require_cmd cmake
+require_cmd ninja
 require_cmd verilator
 
 PICKER_BIN="$(resolve_picker)"
@@ -57,7 +57,7 @@ grep -q "logic \[3:0\] dout;" "${WRAPPER}"
 grep -q "logic \[15:0\] wide;" "${WRAPPER}"
 
 blue "[rtl-params] Building the generated project"
-make -C "${WORK}/dut" -j"$(nproc)"
+ninja -C "${WORK}/dut" -j"$(nproc)"
 
 blue "[rtl-params] Checking filelist macro precedence"
 # A filelist that defines the same macro with another value must not produce a
@@ -78,7 +78,7 @@ if grep -q "RTL_DEF_WIDTH" "${WORK}/dut_filelist/filelist.f" 2>/dev/null; then
     red "the generated filelist still defines RTL_DEF_WIDTH; REDEFMACRO would fire"
     exit 1
 fi
-make -C "${WORK}/dut_filelist" -j"$(nproc)"
+ninja -C "${WORK}/dut_filelist" -j"$(nproc)"
 
 blue "[rtl-params] Checking that all-default parameters keep the wrapper unchanged"
 "${PICKER_BIN}" export "${ROOT_DIR}/example/Adder/Adder.v" \

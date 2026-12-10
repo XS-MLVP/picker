@@ -115,7 +115,6 @@ namespace picker { namespace codegen {
         std::string src_dir         = opts.source_dir + "/golang";
         std::string dst_dir         = opts.target_dir + "/golang";
         std::string dst_module_name = opts.target_module_name;
-        std::string simulator       = opts.sim;
 
         // Codegen Buffers
         std::string xdata_decl, xdata_init, xdata_bindrw, xport_add, cascaded_signals_dec,
@@ -131,20 +130,9 @@ namespace picker { namespace codegen {
         go::render_cascaded_signals("", signal_tree_json, cascaded_signals_dec, cascaded_signals_sgn, names);
         render_array_ports(external_pin, "golang", cascaded_signals_dec, cascaded_signals_sgn, &names);
 
-        // Simulator
-        std::transform(simulator.begin(), simulator.end(), simulator.begin(),
-                       [](unsigned char c) { return std::toupper(c); });
         // Set global render data
         nlohmann::json data;
 
-        std::string erro_message;
-        auto golang_location = picker::get_xcomm_lib("golang", erro_message);
-        if (golang_location.empty()) { PK_FATAL("%s\n", erro_message.c_str()); }
-        auto cpplib_location = picker::get_xcomm_lib("lib", erro_message);
-        if (cpplib_location.empty()) { PK_FATAL("%s\n", erro_message.c_str()); }
-
-        data[tags::xspcomm_lib]       = cpplib_location;
-        data[tags::xspcomm_golang]    = golang_location;
         data[tags::xdata_declaration] = xdata_decl;
         data[tags::top_module_name]   = dst_module_name;
         data[tags::shared_lib_suffix] = get_shared_lib_suffix();
@@ -155,7 +143,6 @@ namespace picker { namespace codegen {
         data[tags::xport_cascaded_dec] = cascaded_signals_dec;
         data[tags::xport_cascaded_sgn] = cascaded_signals_sgn;
 
-        data[tags::copy_xspcomm_lib] = opts.cp_lib;
         data[tags::simulator]        = opts.sim;
 
         // Render

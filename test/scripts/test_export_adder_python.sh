@@ -3,7 +3,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/common.sh"
 
-require_cmd cmake
+require_cmd ninja
 require_cmd python3
 
 PICKER_BIN="$(resolve_picker)"
@@ -39,7 +39,7 @@ blue "[export-python] Building generated project"
 # Reproduce the base Python hint from setup-python and leave the shell's python3 on PATH.
 Python3_ROOT_DIR="$(python3 -c 'import sys; print(sys.base_prefix)')" \
   VIRTUAL_ENV="${PYTHON_TEST_DIR}/venv" PICKER_TEST_PYTHON_RECORD="${PYTHON_TEST_DIR}/prefix" \
-  make -C "${ROOT_DIR}/picker_out/Adder" EXAMPLE=ON -j"$(nproc)"
+  ninja -C "${ROOT_DIR}/picker_out/Adder" -j"$(nproc)" test
 expected_prefix="$(cd "${PYTHON_TEST_DIR}/venv" && pwd -P)"
 actual_prefix="$(cat "${PYTHON_TEST_DIR}/prefix" 2>/dev/null || true)"
 if [[ "${actual_prefix}" != "${expected_prefix}" ]]; then

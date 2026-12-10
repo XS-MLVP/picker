@@ -1,0 +1,50 @@
+# The generated build.ninja supplies paths, per-source edges and package contents.
+builddir = build
+standard = -std=c++20
+include rules/compile_link.ninja
+sdk_link = -L$sdk_lib -lxspcomm
+sdk_rpath = -Wl,-rpath,$sdk_lib
+native_dir = $package_dir
+signal_database = $package_dir/$top.xscfg
+coverage_dir = $package_dir
+
+include rules/simulators/$sim.ninja
+binding_runtime_flags = $sdk_link -Wl,-rpath,$origin $sdk_rpath -Wl,-rpath,$origin/xspcomm $vendor_binding_flags -ldl
+include $lang/build.ninja
+
+# Export already read the ports. Recover the same input from RTL after cleaning build/.
+rule read_ports
+  command = $picker inputs ports top=$top sim=$sim native=$native model=$model_id out=$out -- $port_args
+  generator = 1
+  description = Read $top ports
+build build/ports.bin: read_ports
+
+# Only options that change file discovery belong here. Compile and link flags
+# are tracked by their own commands and need no manifest regeneration.
+input_options = top=$top sim=$sim lang=$lang native=$native platform=$platform $
+    trace=$trace vpi=$vpi coverage=$coverage checkpoints=$checkpoints simulator=$simulator $
+    sdk_root=$sdk_root sdk_lib=$sdk_lib templates=$address_templates copy_sdk=$copy_sdk $
+    sdk=$sdk_subdir sdk_copy=$sdk_copy sdk_libs=$sdk_libs jni=$jni dpi_dir="$dpi_dir" $
+    headers="$public_headers" model_headers=$model_headers pkg="$package_dir" stage="$native_dir" $
+    cov_dir="$coverage_dir" jobs=$jobs pch=$pch -- $requested_cxx
+rule settings
+  command = : $input_options && touch $out
+  description = Update build settings
+build build/settings.stamp: settings
+
+rule configure
+  command = $picker inputs dut phase=$phase $input_options
+  depfile = build/inputs.d
+  generator = 1
+  restat = 1
+  description = Configure $top ($phase)
+
+build build/dut_base.o: cxx dut_base.cpp || $rtl
+  opt = $opt_fast
+build compile: phony build/$dut_library $signal_database
+build release: phony $release_target
+default release
+build no-coverage: run
+  cmd = echo 'No coverage report target for this configuration'
+  label = Coverage report
+build coverage: phony $coverage_target

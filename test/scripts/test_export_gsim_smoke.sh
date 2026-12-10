@@ -4,7 +4,6 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/common.sh"
 
-require_cmd cmake
 
 PICKER_BIN="$(resolve_picker)"
 ROOT_DIR="${ROOT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
@@ -28,6 +27,7 @@ rm -rf "${OUTDIR}"
   --tdir "${OUTDIR}"
 
 test -d "${OUTDIR}"
-test -f "${OUTDIR}/Makefile"
+test ! -e "${OUTDIR}/Makefile"
+test -f "${OUTDIR}/build.ninja"
 
 green "[export-gsim-smoke] OK"

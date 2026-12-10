@@ -1,10 +1,7 @@
 try:
     from UT_{{__TOP_MODULE_NAME__}} import *
-except:
-    try:
-        from {{__TOP_MODULE_NAME__}} import *
-    except:
-        from __init__ import *
+except ImportError:
+    from __init__ import *
 
 
 if __name__ == "__main__":

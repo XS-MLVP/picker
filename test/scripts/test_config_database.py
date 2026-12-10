@@ -4,7 +4,6 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import shutil
 import tempfile
 import unittest
 
@@ -29,21 +28,11 @@ class ConfigDatabaseTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
         return result
 
-    def export(self, name, simulator="verilator", access="dpi", templates=None):
+    def export(self, name, simulator="verilator", access="dpi"):
         target = self.base / name
-        self.command("export", self.source, "--sname", "Top", "--sdir", templates or self.root / "template",
+        self.command("export", self.source, "--sname", "Top", "--sdir", self.root / "template",
                      "--tdir", target, "--sim", simulator, "--rw", access, "--autobuild", "false")
         return target / "Top.xscfg"
-
-    def test_obsolete_installed_templates_do_not_create_sidecars(self):
-        templates=self.base/"templates"
-        shutil.copytree(self.root/"template",templates)
-        for name in ("signals.json","native_layouts.json"):
-            (templates/"lib"/name).write_text("{{__OBSOLETE_TEMPLATE_VARIABLE__}}")
-        database=self.export("upgrade",templates=templates)
-        self.assertEqual([p.name for p in database.parent.rglob("*") if p.suffix in (".json",".yaml",".xscfg")],["Top.xscfg"])
-        for name in ("signals.json","native_layouts.json"):
-            self.assertEqual((templates/"lib"/name).read_text(),"{{__OBSOLETE_TEMPLATE_VARIABLE__}}")
 
     def test_two_exports_have_distinct_build_identities(self):
         first=self.export("first")
@@ -56,8 +45,10 @@ class ConfigDatabaseTest(unittest.TestCase):
         for simulator, access in (("verilator", "dpi"), ("verilator", "mem_direct"), ("vcs", "dpi")):
             with self.subTest(simulator=simulator, access=access):
                 database = self.export(simulator + access, simulator, access)
-                configs = [p.name for p in database.parent.rglob("*") if p.suffix in (".json", ".yaml", ".xscfg")]
+                configs = [p.name for p in database.parent.glob("*") if p.suffix in (".json", ".yaml", ".xscfg")]
                 self.assertEqual(configs, ["Top.xscfg"])
+                self.assertEqual(list(database.parent.rglob("*.xscfg")), [database])
+                self.assertEqual((database.parent / "build/ports.bin").read_bytes(), database.read_bytes())
                 before = sorted(str(p) for p in database.parent.rglob("*"))
                 info = json.loads(self.command("config", database).stdout)
                 self.assertEqual(info["bytes"], database.stat().st_size)

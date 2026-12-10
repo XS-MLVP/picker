@@ -1,0 +1,5 @@
+# The configuration step parses the root header and trace sources and lists each shard in build.ninja.
+rule offsets
+  command = cp build/address-input.seed $out.tmp && mem_direct/export.bin $out.tmp && mv $out.tmp $out
+  description = Resolve native signal offsets
+build $signal_database: offsets mem_direct/export.bin build/address-input.seed

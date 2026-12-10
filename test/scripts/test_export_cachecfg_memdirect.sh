@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/common.sh"
 
-require_cmd cmake
+require_cmd ninja
 require_cmd python3
 
 PICKER_BIN="$(resolve_picker)"
@@ -29,6 +29,6 @@ rm -rf "${OUTDIR}"
 cp "${ROOT_DIR}/example/CacheSignalCFG/example.py" "${OUTDIR}/python/"
 
 blue "[export-cachecfg] Building generated project"
-make -C "${OUTDIR}" EXAMPLE=ON -j"$(nproc 2>/dev/null || echo 2)"
+ninja -C "${OUTDIR}" -j"$(nproc 2>/dev/null || echo 2)" test
 
 green "[export-cachecfg] OK"

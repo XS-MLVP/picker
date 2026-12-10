@@ -6,6 +6,7 @@ picker_wheel_dir=${PICKER_WHEEL_DIR:-dist}
 xcomm_wheel_dir=${XCOMM_WHEEL_DIR:-dist}
 verify_python=${VERIFY_PYTHON:-python3}
 swig_spec='swig>=4.2.1,<5'
+ninja_spec='ninja>=1.10'
 picker_spec=uc-picker
 xcomm_spec=uc-xcomm
 if [[ -n "${PICKER_VERSION_EXPECTED:-}" ]]; then
@@ -22,11 +23,11 @@ test_python=${test_dir}/venv/bin/python
 swig_wheel_dir=${SWIG_WHEEL_DIR:-${test_dir}/tools}
 if [[ -z "${SWIG_WHEEL_DIR:-}" ]]; then
   "${test_python}" -m pip download --only-binary=:all: --no-deps \
-    --dest "${swig_wheel_dir}" "${swig_spec}"
+    --dest "${swig_wheel_dir}" "${swig_spec}" "${ninja_spec}"
 fi
 "${test_python}" -m pip install --no-index \
   --find-links="${picker_wheel_dir}" --find-links="${xcomm_wheel_dir}" --find-links="${swig_wheel_dir}" \
-  "${picker_spec}" "${xcomm_spec}" "${swig_spec}"
+  "${picker_spec}" "${xcomm_spec}" "${swig_spec}" "${ninja_spec}"
 "${test_python}" -m pip check
 
 export VIRTUAL_ENV="${test_dir}/venv"
@@ -42,11 +43,10 @@ from importlib.metadata import version
 
 import xspcomm
 
-swig = shutil.which("swig")
-assert swig and Path(swig).parent == Path(sys.executable).parent, swig
-subprocess.run([swig, "-version"], check=True)
-Path("CMakeLists.txt").write_text('cmake_minimum_required(VERSION 3.15)\nproject(InstalledSWIG NONE)\nfind_package(SWIG 4.2.1 REQUIRED)\n')
-subprocess.run(["cmake", "-S", ".", "-B", "swig-check"], check=True)
+for tool, flag in [("swig", "-version"), ("ninja", "--version")]:
+    binary = shutil.which(tool)
+    assert binary and Path(binary).parent == Path(sys.executable).parent, binary
+    subprocess.run([binary, flag], check=True)
 
 picker_version = version("uc-picker")
 xcomm_version = version("uc-xcomm")

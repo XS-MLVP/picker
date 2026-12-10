@@ -1,0 +1,33 @@
+# The SWIG proxy imports the native extension, which links the DUT model.
+# Edit python/example.py to change `ninja test`.
+sdk_subdir = python/xspcomm
+sdk_copy = xspcomm
+binding_sdk = $sdk_root/python/xspcomm
+rule swig
+  command = mkdir -p $package_dir && swig -c++ -python -interface _UT_$top -I. -I$package_dir $
+      -MMD -MF build/binding/swig.d -MT $out -outdir $package_dir -o $out $in
+  depfile = build/binding/swig.d
+  deps = gcc
+  description = SWIG $in
+build build/binding/wrapper.cpp | $package_dir/libUT_$top.py: swig python/dut.i | dut_base.hpp
+
+# Query the interpreter that will import the extension, including an active venv.
+rule python_headers
+  command = $interpreter -c 'import shlex, sysconfig; $
+      dirs = [sysconfig.get_path(k) for k in ("include", "platinclude")]; $
+      print(shlex.join(["-I" + d for d in dict.fromkeys(dirs)]))' > $out.tmp && mv $out.tmp $out
+  description = Find Python headers
+
+build build/binding/includes.rsp: python_headers
+build build/binding/wrapper.o: cxx build/binding/wrapper.cpp | build/binding/includes.rsp || $rtl
+  extra = -I$package_dir -Ibuild/binding -DENABLE_XCOROUTINE=true @build/binding/includes.rsp
+build $package_dir/_UT_$top.so: shared build/binding/wrapper.o | binding-libs link-inputs
+  libs = -L$package_dir -lUT$top $binding_runtime_flags
+
+build example.py: copy python/example.py
+build $package_dir/__init__.py: copy python/dut.py
+build package: phony $package_dir/_UT_$top.so $package_dir/libUT_$top.py $package_dir/__init__.py $
+    $package_dir/$top.xscfg runtime-files binding-libs example.py
+build test: run package
+  cmd = env PYTHONPATH=$binding_sdk/..:"$$PYTHONPATH" $interpreter example.py
+  label = Test UT_$top

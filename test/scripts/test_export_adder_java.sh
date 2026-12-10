@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/common.sh"
 
-require_cmd cmake
+require_cmd ninja
 require_cmd java
 require_cmd javac
 
@@ -27,6 +27,6 @@ rm -rf "${OUTDIR}"
 cp "${ROOT_DIR}/example/Adder/example.java" "${OUTDIR}/java/"
 
 blue "[export-java] Building generated Java project"
-make -C "${OUTDIR}" EXAMPLE=ON -j"$(nproc)"
+ninja -C "${OUTDIR}" -j"$(nproc)" test
 
 green "[export-java] OK"

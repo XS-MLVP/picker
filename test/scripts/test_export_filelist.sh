@@ -47,10 +47,10 @@ env PATH="/usr/bin:/bin" "${PICKER_BIN}" export \
   --sim verilator
 
 test -d "${OUT_DIR}"
-test -f "${OUT_DIR}/CMakeLists.txt"
+test -f "${OUT_DIR}/build.ninja"
 test -d "${OUT_DIR}/python"
-grep -Fxq 'export NPROC := 3' "${OUT_DIR}/Makefile"
-grep -Fq 'NPROC ?=' "${OUT_DIR}/python/Makefile"
+# Inspect the actual simulator build command without running the simulator.
+ninja -C "${OUT_DIR}" -t commands compile | grep -F -- '-f VFileListTop.mk -j3'
 
 SPACE_OUT_DIR="${TMP_DIR}/out/path with spaces"
 blue "[export-filelist] Rejecting a Verilator output path containing spaces"
@@ -82,21 +82,10 @@ fi
 grep -Fq 'Verilator output path' "${TMP_DIR}/space-cwd.log"
 test ! -e "${SPACE_CWD}/out"
 
-CMAKE_SPACE_BUILD_DIR="${TMP_DIR}/cmake build"
-if cmake -S "${OUT_DIR}" -B "${CMAKE_SPACE_BUILD_DIR}" \
-  -DSIMULATOR=verilator -DPROJECT=FileListTop -DRW_TYPE=DPI -DTRACE= \
-  > "${TMP_DIR}/space-build.log" 2>&1; then
-  echo 'Expected generated CMake to reject a binary directory containing spaces' >&2
-  exit 1
-fi
-grep -Fq 'Verilator project and build paths must not contain whitespace' "${TMP_DIR}/space-build.log"
-
-CMAKE_SPACE_SOURCE_DIR="${TMP_DIR}/project with spaces"
-cmake -E copy_directory "${OUT_DIR}" "${CMAKE_SPACE_SOURCE_DIR}"
-if cmake -S "${CMAKE_SPACE_SOURCE_DIR}" -B "${TMP_DIR}/source-check-build" \
-  -DSIMULATOR=verilator -DPROJECT=FileListTop -DRW_TYPE=DPI -DTRACE= \
-  > "${TMP_DIR}/space-source.log" 2>&1; then
-  echo 'Expected generated CMake to reject a source directory containing spaces' >&2
+MOVED_PROJECT="${TMP_DIR}/project with spaces"
+cp -R "${OUT_DIR}" "${MOVED_PROJECT}"
+if ninja -C "${MOVED_PROJECT}" compile > "${TMP_DIR}/space-source.log" 2>&1; then
+  echo 'Expected the generated build to reject a project directory containing spaces' >&2
   exit 1
 fi
 grep -Fq 'Verilator project and build paths must not contain whitespace' "${TMP_DIR}/space-source.log"

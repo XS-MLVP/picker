@@ -2,11 +2,11 @@
 
 这篇教程会把一个 128-bit 加法器导出为 Python 模块，先计算 `2 + 3 + 1`，再检查进位和溢出。完成后，你会得到一个可以重复运行的测试脚本。
 
-开始前，请完成[安装](../guides/installation.md)，并准备好 Picker、Verilator、SWIG 和 Python 环境。
+先按[安装指南](../guides/installation.md)准备环境，并在同一个终端和 Python 环境中继续。如果已经按 README 看到了 `sum=6, cout=0`，可以直接用刚刚生成的 `Adder` 从第 3 步开始。
 
 ## 1. 获取加法器
 
-获取仓库并进入根目录。已有源码时，直接进入该目录：
+从包含 `example/Adder/Adder.v` 的仓库根目录开始。源码安装时已经有这份仓库；只有用发行包安装、手头没有示例时才需要克隆：
 
 ```sh
 git clone https://github.com/XS-MLVP/picker.git
@@ -26,15 +26,16 @@ cd picker
 
 ## 2. 导出并编译
 
-在仓库根目录执行：
+在仓库根目录执行一次，输出目录应当还不存在：
 
 ```sh
 picker export example/Adder/Adder.v --sname Adder --lang python \
-    --sim verilator --tdir build/docs-adder/Adder --autobuild false
-make -C build/docs-adder/Adder -j4
+    --sim verilator --tdir build/docs-adder/Adder -j 2
 ```
 
-第一条命令选择 `Adder` 模块，在 `build/docs-adder/Adder` 生成工程。第二条命令编译 RTL 和 Python 接口。编译完成后，`Adder` 目录就是可以导入的 Python 包。
+Picker 选中 `Adder` 模块，在 `build/docs-adder/Adder` 生成工程，并调用 Ninja 编译。`-j 2` 限制并行编译的任务数。完成后，`Adder` 目录就是可以导入的 Python 包。
+
+如果编译失败，先解决第一条错误，再从仓库根目录运行 `ninja -C build/docs-adder/Adder -j2`。`-C` 指定要编译的工程目录。Ninja 会接着上次的进度编译，不需要重新导出。缺工具或头文件时可查[故障排查](../reference/troubleshooting.md)。
 
 ## 3. 计算一次加法
 
@@ -53,11 +54,10 @@ print(f"sum={dut.sum.value}, cout={dut.cout.value}")
 dut.Finish()
 ```
 
-从包的父目录运行脚本：
+在仓库根目录运行脚本。Python 会在 `check.py` 旁边找到 `Adder`：
 
 ```sh
-cd build/docs-adder
-python3 check.py
+python3 build/docs-adder/check.py
 ```
 
 输出中应包含：
@@ -96,7 +96,7 @@ finally:
     dut.Finish()
 ```
 
-再次执行 `python3 check.py`，输出中应包含：
+再次执行 `python3 build/docs-adder/check.py`，输出中应包含：
 
 ```text
 sum=6, cout=0

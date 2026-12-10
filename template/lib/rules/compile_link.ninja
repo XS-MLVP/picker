@@ -1,0 +1,30 @@
+# Shared compile, archive and link commands. Each source can override $extra
+# and $opt; -MMD records its transitive headers.
+rule cxx
+  command = $cxx -fPIC -ftls-model=global-dynamic -fno-strict-aliasing -march=native $export_cxxflags $standard $
+      -I. -I$sdk_include $model_includes $simulator_define $feature_defines $model_defines $extra $cxxflags $opt -MMD -MF $out.d -c $in -o $out
+  depfile = $out.d
+  deps = gcc
+  description = CXX $in
+rule archive
+  command = rm -f $out.tmp && $ar rcs $out.tmp @$out.rsp && mv $out.tmp $out
+  rspfile = $out.rsp
+  rspfile_content = $in
+  description = AR $out
+link_prefix = $link_prefix $platform_ldflags $mac_sim_ldflags
+rule shared
+  command = $cxx $shared_flags $soname_flag"$$(basename $out)" $link_prefix $ldflags -o $out $in $libs $export_ldlibs $ldlibs
+  description = LINK $out
+rule link
+  command = $cxx $link_prefix $ldflags -o $out $in $libs $export_ldlibs $ldlibs
+  description = LINK $out
+rule link_probes
+  command = $cxx $link_prefix $ldflags -o $out $in $probe_model_libs $sdk_link $sdk_rpath $probe_ldlibs $export_ldlibs $ldlibs
+  description = LINK $out
+rule copy
+  command = cp -fL $in $out
+  description = COPY $out
+rule run
+  command = $cmd
+  description = $label
+  restat = 1

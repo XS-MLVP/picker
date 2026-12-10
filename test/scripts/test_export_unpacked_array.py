@@ -512,7 +512,7 @@ struct SLayout {
                 database=base/"Layout.xscfg"
                 self.run_command([str(executable),str(database)])
                 config=json.loads(self.run_command([self.picker,"config",str(database),"--section","variables"]).stdout)
-                self.assertIn('register_scalar_variable("scalar",', (output / "gen_addr_sub_0.cpp").read_text())
+                self.assertIn('register_scalar_variable("scalar",', (output / "offsets_0.cpp").read_text())
                 arrays=[v for v in config.values() if v.get("array_dimensions")==[2,3]]
                 self.assertTrue(arrays)
                 self.assertTrue(any(v["array_strides"]==([40,12] if simulator=="verilator" else [12,4]) for v in arrays))
@@ -533,8 +533,8 @@ struct SLayout {
                 "--sdir", str(self.root / "template/mem_direct"), "--tdir", str(output),
                 "--sim", "verilator", "--autobuild", "false",
             ])
-            shards = sorted(output.glob("gen_addr_sub_*.cpp"))
-            self.assertEqual([shard.name for shard in shards], ["gen_addr_sub_0.cpp", "gen_addr_sub_1.cpp"])
+            shards = sorted(output.glob("offsets_*.cpp"))
+            self.assertEqual([shard.name for shard in shards], ["offsets_0.cpp", "offsets_1.cpp"])
             for shard, expected in zip(shards, (5000, 251)):
                 with self.subTest(shard=shard.name):
                     bodies = re.findall(r"\(BaseType &base\)\s*\{(.*?)^\}", shard.read_text(),
@@ -591,7 +591,7 @@ struct SLayout {
                     self.assertEqual(wrapper.count("input int index;"), 21 * instances)
                 self.assertIn("BindArrayElement", (output / "python/dut.py").read_text())
                 self.assertNotIn("xfunction<", (output / "dut_base.hpp").read_text())
-                self.run_command(["make", "-C", str(output), "NPROC=4"])
+                self.run_command(["ninja", "-C", str(output), "-j4"])
                 self.run_command([sys.executable, "-c", CHECK, *prefixes], cwd=base,
                                  env={**os.environ, "ARRAY_ACCESS": access})
 
@@ -609,8 +609,7 @@ struct SLayout {
                     "--autobuild", "false",
                 ])
                 (output / "cpp/example.cpp").write_text(CPP_CHECK.replace("EXPECTED_BACKEND", "MemDirect" if access == "mem_direct" else "DPI"))
-                self.run_command(["make", "-C", str(output), "NPROC=4"])
-                # The generic C++ example Makefile masks runtime failures, so run it explicitly.
+                self.run_command(["ninja", "-C", str(output), "-j4"])
                 self.run_command([str(output / "UTArrays_example")], cwd=output)
 
     def test_java_array_io(self):
@@ -634,7 +633,7 @@ struct SLayout {
                     "--autobuild", "false",
                 ])
                 (output / "java/example.java").write_text(JAVA_CHECK)
-                self.run_command(["make", "-C", str(output), "NPROC=4"])
+                self.run_command(["ninja", "-C", str(output), "-j4"])
                 self.run_command(["java", "-ea", "-cp", os.pathsep.join([jar, str(output / "UT_Arrays-java.jar")]),
                                   "com.ut.example"], cwd=output)
 
@@ -660,7 +659,7 @@ struct SLayout {
                     "--sdir", str(self.root / "template"), "--tdir", str(output), "--sim", "verilator",
                     "--lang", language, "--rw", access, "--autobuild", "false"])
                 (output / language / filename).write_text(check)
-                self.run_command(["make", "-C", str(output), "NPROC=4"])
+                self.run_command(["ninja", "-C", str(output), "-j4"])
                 if language == "golang":
                     library = self.run_command([self.picker, "--show_xcom_lib_location_golang"]).stdout.strip().splitlines()[-1]
                     self.run_command(["go", "run", filename], cwd=output, env={**os.environ,
@@ -687,7 +686,7 @@ struct SLayout {
                     self.assertNotIn("BindDPIPtr", (output / "python/dut.py").read_text())
                 else:
                     (output / "cpp/example.cpp").write_text(CPP_INTERNAL_CHECK)
-                self.run_command(["make", "-C", str(output), "NPROC=4"])
+                self.run_command(["ninja", "-C", str(output), "-j4"])
                 database = next(output.rglob("InternalArrays.xscfg"))
                 config = json.loads(self.run_command([self.picker,"config",str(database),"--section","variables"]).stdout)
                 self.assertTrue(any(v.get("array_dimensions")==[2,3] and v.get("array_strides")==[36,12]

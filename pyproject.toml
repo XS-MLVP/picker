@@ -13,7 +13,11 @@ license-files = ["LICENSE"]
 dependencies = [
     "uc-xcomm>=2.0,<3",
     "swig>=4.2.1,<5",
+    "ninja>=1.10",
 ]
+
+[project.urls]
+Documentation = "https://github.com/XS-MLVP/picker/blob/master/doc/en/index.md"
 
 [[tool.dynamic-metadata]]
 provider = "scikit_build_core.metadata.setuptools_scm"

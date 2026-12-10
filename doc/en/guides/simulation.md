@@ -66,9 +66,9 @@ Enable recording when exporting the model:
 
 ```sh
 picker export example/Adder/Adder.v --sname Adder --lang python \
-    --sim verilator --tdir build/docs-trace/Adder --autobuild false \
+    --sim verilator --tdir build/docs-trace/Adder -j 4 --autobuild false \
     -w trace.fst --coverage
-make -C build/docs-trace/Adder -j4
+ninja -C build/docs-trace/Adder -j4
 ```
 
 Save the following as `build/docs-trace/record.py`:

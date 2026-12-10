@@ -20,4 +20,4 @@ else
     cp example/e203_ifu_ift2icb/example.cpp "$OUT_DIR/cpp/"
 fi
 
-cd "$OUT_DIR" && make EXAMPLE=ON
+ninja -C "$OUT_DIR" test

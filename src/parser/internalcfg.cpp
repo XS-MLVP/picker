@@ -27,6 +27,7 @@ namespace picker { namespace parser {
                 pin.logic_pin      = prefix + "." + tokens[1];
                 pin.logic_pin_type = tokens[0];
                 pin.logic_pin_hb   = -1;
+                pin.logic_pin_lb   = 0;
             } else if (tokens.size() == 3) {
                 pin.logic_pin      = prefix + "." + tokens[2];
                 pin.logic_pin_type = tokens[0];

@@ -2,7 +2,7 @@
 
 <!-- 由 scripts/check_render_tags.py 从 include/codegen/render_tags.hpp 生成，请勿手工编辑。 -->
 
-模板由 [inja](https://github.com/pantor/inja) 渲染。本页列出代码生成模板可以使用的全部变量
+源码模板由 [inja](https://github.com/pantor/inja) 渲染，`.ninja` 文件按原文复制。本页列出源码模板可以使用的全部变量
 （`template/` 与 `src/codegen/` 内嵌模板）；`include/codegen/render_tags.hpp` 中的
 `PICKER_RENDER_TAGS` 列表是唯一声明处，`scripts/check_render_tags.py` 负责校验声明、
 生产者与本页是否一致。UVM 事务模板由 `src/parser/uvm.cpp` 用自有的 `TemplateVars` 渲染，
@@ -25,61 +25,40 @@
 3. 运行 `python scripts/check_render_tags.py --docs` 重新生成本页。
 4. 提交前运行 `python scripts/check_render_tags.py`，CI 会执行同一检查。
 
-当前共有 58 个登记项。
+当前共有 41 个登记项。
 
-## meta — 项目身份 (7)
+## meta — 项目身份 (5)
 
 | 变量 | 类型 | 说明 | 生产者 | 使用方 |
 |---|---|---|---|---|
-| `__TOP_MODULE_NAME__` | `string` | 导出顶层模块名，用于生成代码中的类名、文件名和目标名。 | `cpp`, `golang`, `java` +5 | `sv`, `cpp/CMakeLists.txt`, `cpp/Makefile` +40 |
-| `__SHARED_LIB_SUFFIX__` | `string` | 平台动态库后缀（`so`、`dylib` 或 `dll`）。 | `cpp`, `golang`, `java` +2 | `cpp/Makefile`, `golang/Makefile`, `java/cmake/verilator.cmake` +4 |
+| `__TOP_MODULE_NAME__` | `string` | 导出顶层模块名，用于生成代码中的类名、文件名和目标名。 | `cpp`, `golang`, `java` +5 | `sv`, `cpp/dut.cpp`, `cpp/dut.hpp` +26 |
+| `__SHARED_LIB_SUFFIX__` | `string` | 平台动态库后缀（`so`、`dylib` 或 `dll`）。 | `cpp`, `golang`, `java` +2 | `java/dut.java`, `lib/dut_base.cpp`, `scala/dut.java` |
 | `__JNI_LIB_SUFFIX__` | `string` | JNI 库后缀；macOS 上会把 `dylib` 改写为 `jnilib`。 | `java`, `scala` | `java/dut.java`, `scala/dut.java` |
 | `__LIB_DPI_FUNC_NAME_HASH__` | `string` | 每次导出生成的随机哈希，嵌入 DPI 函数名以避免多实例冲突。 | `firrtl`, `lib`, `sv` | `sv`, `lib/dut_base.cpp`, `lib/dut_base.hpp` |
 | `__CONFIG_MODEL_ID__` | `string` | 生成模型及其唯一 `.xscfg` 配置数据库的身份标识。 | `lib` | `cpp/dut.cpp`, `golang/dut.go`, `java/dut.java` +3 |
-| `__GENERATOR_PICKER_PATH__` | `path` | 生成 Makefile 中调用的 picker 可执行文件绝对路径。 | `lib` | `lib/Makefile` |
-| `__GENERATOR_TEMPLATE_PATH__` | `path` | 本次导出使用的模板目录绝对路径。 | `lib` | `lib/CMakeLists.txt`, `lib/Makefile` |
 
-## build — 构建与运行配置 (13)
+## build — 构建与运行配置 (6)
 
 | 变量 | 类型 | 说明 | 生产者 | 使用方 |
 |---|---|---|---|---|
-| `__SIMULATOR__` | `enum` | 所选模拟器：`verilator`、`vcs`、`uvs` 或 `gsim`。 | `golang`, `java`, `lib` +4 | `golang/dut.i`, `java/dut.i`, `lib/Makefile` +10 |
-| `__TARGET_LANGUAGE__` | `enum` | 生成宿主工程的目标语言。 | `lib` | `lib/Makefile` |
-| `__VFLAG__` | `string` | 传给生成工程构建的模拟器参数。 | `lib` | `lib/Makefile` |
-| `__CFLAG__` | `string` | 传给生成工程构建的 C/C++ 编译参数。 | `lib` | `lib/Makefile` |
-| `__BUILD_THREADS__` | `string` | 并行构建任务数；未指定时是探测 CPU 核数的 shell 表达式。 | `lib` | `lib/Makefile` |
+| `__SIMULATOR__` | `enum` | 所选模拟器：`verilator`、`vcs`、`uvs` 或 `gsim`。 | `cpp`, `golang`, `java` +5 | `golang/dut.i`, `java/dut.i`, `lib/dut_base.cpp` +8 |
 | `__FILELIST__` | `string` | 生成的 RTL filelist 内容。 | `lib` | `lib/filelist.f` |
 | `__VCS_CLOCK_PERIOD_HIGH__` | `string` | VCS 时钟高电平时间，单位 ps。 | `lib` | `lib/dut_base.cpp` |
 | `__VCS_CLOCK_PERIOD_LOW__` | `string` | VCS 时钟低电平时间，单位 ps。 | `lib` | `lib/dut_base.cpp` |
-| `__TRACE__` | `enum` | 波形格式（`vcd`、`fst`、`fsdb`、`usdb`）或 `OFF`。 | `firrtl`, `sv` | `lib/Makefile`, `lib/dut_base.cpp` |
-| `__VERDI_MODE__` | `enum` | Verdi 集成模式：`legacy` 或 `modern`。 | `lib`, `python` | `lib/cmake/vcs.cmake`, `python/dut.py` |
-| `__VERBOSE__` | `onoff` | 保留中间构建文件并输出详细构建信息。 | `lib` | `lib/Makefile` |
-| `__EXAMPLE__` | `onoff` | 构建后生成并运行目标语言示例。 | `lib` | `lib/Makefile` |
-| `__CHECKPOINTS__` | `onoff` | 启用模拟器存档/恢复（checkpoint）支持。 | `lib` | `lib/Makefile` |
+| `__TRACE__` | `enum` | 波形格式（`vcd`、`fst`、`fsdb`、`usdb`）或 `OFF`。 | `firrtl`, `lib`, `sv` | `lib/dut_base.cpp` |
+| `__VERDI_MODE__` | `enum` | Verdi 集成模式：`legacy` 或 `modern`。 | `lib`, `python` | `python/dut.py` |
 
 ## feature — 功能开关 (7)
 
 | 变量 | 类型 | 说明 | 生产者 | 使用方 |
 |---|---|---|---|---|
-| `__HAS_VPI_VIEWS__` | `bool` | 是否启用 VPI；同时控制 VPI 构建开关和生成的视图接口。 | `lib` | `cpp/dut.cpp`, `cpp/dut.hpp`, `golang/dut.go` +5 |
-| `__HAS_ARRAY_BINDINGS__` | `bool` | 是否至少导出了一个非压缩数组端口。 | `lib` | `golang/CMakeLists.txt`, `java/CMakeLists.txt`, `lib/CMakeLists.txt` +4 |
-| `__HAS_AGGREGATE_VIEWS__` | `bool` | 是否至少导出了一个结构体或多维压缩数组端口。 | `lib` | `golang/CMakeLists.txt`, `java/CMakeLists.txt`, `lib/CMakeLists.txt` +5 |
+| `__HAS_VPI_VIEWS__` | `bool` | 是否启用 VPI；同时控制 VPI 构建开关和生成的视图接口。 | `lib` | `cpp/dut.cpp`, `cpp/dut.hpp`, `golang/dut.go` +4 |
+| `__HAS_ARRAY_BINDINGS__` | `bool` | 是否至少导出了一个非压缩数组端口。 | `lib` | `lib/dut_base.hpp` |
+| `__HAS_AGGREGATE_VIEWS__` | `bool` | 是否至少导出了一个结构体或多维压缩数组端口。 | `lib` | `python/dut.py` |
 | `__HAS_UNPACKED_ARRAYS__` | `bool` | 仅 Python 使用：内部视图缓存类型检查是否包含 `xsp.XArray`。 | `python` | `python/dut.py` |
-| `__COVERAGE__` | `onoff` | 是否启用覆盖率收集。 | `lib` | `lib/Makefile`, `lib/dut_base.cpp` |
+| `__COVERAGE__` | `onoff` | 是否启用覆盖率收集。 | `lib` | `lib/dut_base.cpp` |
 | `__COVERAGE_METRICS__` | `int` | 启用的覆盖率指标位掩码（line、cond、fsm、toggle、branch、assert）。 | `lib` | `lib/dut_base.cpp` |
-| `__RW_TYPE__` | `enum` | 信号访问模式：`DPI` 或 `MEM_DIRECT`。 | `lib` | `lib/Makefile`, `lib/dut_base.cpp`, `lib/dut_base.hpp` |
-
-## dependency — xspcomm 与工具链位置 (7)
-
-| 变量 | 类型 | 说明 | 生产者 | 使用方 |
-|---|---|---|---|---|
-| `__XSPCOMM_LIB__` | `path` | xspcomm 动态库所在目录。 | `cpp`, `golang`, `java` +4 | `cpp/CMakeLists.txt`, `cpp/Makefile`, `cpp/cmake/uvs.cmake` +20 |
-| `__XSPCOMM_INCLUDE__` | `path` | xspcomm C++ 头文件目录。 | `cpp`, `lib`, `mem_direct` | `cpp/CMakeLists.txt`, `cpp/Makefile`, `golang/CMakeLists.txt` +6 |
-| `__XSPCOMM_JAR__` | `path` | xspcomm 的 Java/Scala jar 路径。 | `java`, `scala` | `java/Makefile`, `java/cmake/vcs.cmake`, `java/cmake/verilator.cmake` +3 |
-| `__XSPCOMM_PYTHON__` | `path` | xspcomm 的 Python 包路径。 | `python` | `python/Makefile` |
-| `__XSPCOMM_LUA__` | `path` | xspcomm 的 Lua 模块路径。 | `lua` | `lua/Makefile` |
-| `__XSPCOMM_GOLANG__` | `path` | xspcomm 的 Go 包路径。 | `golang` | `golang/Makefile` |
-| `__COPY_XSPCOMM_LIB__` | `bool` | 是否把 xspcomm 库和头文件复制到生成工程中。 | `cpp`, `golang`, `java` +3 | `cpp/Makefile`, `golang/Makefile`, `java/Makefile` +3 |
+| `__RW_TYPE__` | `enum` | 信号访问模式：`DPI` 或 `MEM_DIRECT`。 | `lib` | `lib/dut_base.cpp`, `lib/dut_base.hpp` |
 
 ## data — 模板循环使用的结构化数据 (4)
 
@@ -127,4 +106,3 @@
 | 键 | 类型 | 说明 | 文件 |
 |---|---|---|---|
 | `signal_tree` | `json` | 序列化信号树，供生成配置数据库时回读。 | `firrtl`, `lib`, `sv` |
-| `single_config_database` | `bool` | 标记使用单一 `.xscfg` 数据库的渲染，并抑制旧的 sidecar 文件。 | `lib` |

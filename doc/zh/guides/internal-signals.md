@@ -8,15 +8,15 @@
 
 ```sh
 picker export example/InternalSignals/vpi.v --sname vpi --lang python \
-    --sim verilator --vpi --tdir build/docs-internal/vpi --autobuild false
-make -C build/docs-internal/vpi -j4
+    --sim verilator --vpi --tdir build/docs-internal/vpi -j 4 --autobuild false
+ninja -C build/docs-internal/vpi -j4
 ```
 
 `--vpi` 在模型中启用运行时信号查询。这个设计有一个时钟 `clk`，以及控制计数步长的内部信号 `_v2_base`。
 
 ## 查询并修改信号
 
-将以下代码保存为 `build/docs-internal/inspect.py`：
+将以下代码保存为 `build/docs-internal/check_signals.py`：
 
 <!-- runnable:python -->
 ```python
@@ -45,7 +45,7 @@ finally:
 
 ```sh
 cd build/docs-internal
-python3 inspect.py
+python3 check_signals.py
 ```
 
 `Step(1)` 先执行电路初始化，`AsImmWrite()` 让内部信号赋值立即提交。输出列出可访问的层次名称，最后应包含 `v2 increment: 10`。RTL 每周期加上 `1 + _v2_base`，所以写入 9 后，每周期增加 10。

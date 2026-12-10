@@ -22,4 +22,4 @@ else
     cp example/DualPortStackCb/example.cpp "$OUT_DIR/cpp/"
 fi
 
-cd "$OUT_DIR" && make EXAMPLE=ON
+ninja -C "$OUT_DIR" test

@@ -14,7 +14,8 @@ The output is written to `uvmpy/`:
 
 ```text
 uvmpy/
-├── Makefile
+├── build.ninja
+├── uvm.ninja
 ├── example.py
 ├── example.sv
 └── adder_trans/
@@ -42,13 +43,13 @@ This generates `uvmpy/Adder/Adder_trans.sv` and its agent. `--name Adder` select
 
 ## Compile and run
 
-The generated example Makefile uses VCS, UVM, UVMC, and SystemC, with Verdi PLI for waveforms. Set `VCS_HOME`, `UVM_HOME`, `UVMC_HOME`, and `VERDI_HOME` for your installation. Make sure `vcs`, `vlogan`, `syscan`, SWIG, and Python development tools are available, then run:
+The example uses VCS, UVM, UVMC, and SystemC, with Verdi PLI for waveforms. Set `VCS_HOME`, `UVM_HOME`, `UVMC_HOME`, and `VERDI_HOME` for your installation. Ninja uses `vcs`, `vlogan`, `syscan`, SWIG, and the Python development tools.
 
 ```sh
-make -C uvmpy
+ninja -C uvmpy
 ```
 
-The Makefile compiles the bridge library and UVM environment, then runs `example.py`. It locates the TLM SDK under `share/xspcomm/tlm` in the installation tree. Set `XSP_COMM_TLM` when using a separately installed SDK.
+Ninja compiles the bridge library and UVM environment, then runs `example.py`. Picker locates the TLM SDK under `share/xspcomm/tlm` in the installation tree. Set `XSP_COMM_TLM` when using a separately installed SDK.
 
 ## Connect an existing testbench
 

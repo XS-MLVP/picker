@@ -1,0 +1,32 @@
+# lua/example.lua loads the Lua wrapper and its native module.
+sdk_subdir = lua
+sdk_copy = xspcomm
+binding_sdk = $sdk_root/lua
+rule swig
+  command = mkdir -p $package_dir && swig -c++ -lua -I. -I$package_dir $
+      -MMD -MF build/binding/swig.d -MT $out -outdir $package_dir -o $out $in
+  depfile = build/binding/swig.d
+  deps = gcc
+  description = SWIG $in
+build build/binding/wrapper.cpp: swig lua/dut.i | dut_base.hpp
+
+# pkg-config names vary across Lua distributions. Match the installed interpreter.
+rule lua_headers
+  command = version=$$(lua -e 'print(_VERSION:match("[%d.]+"))') && $
+      for pc in lua$$version lua-$$version lua; do $
+        if pkg-config --exists "$$pc"; then pkg-config --cflags "$$pc" > $out.tmp && mv $out.tmp $out; exit $$?; fi; $
+      done; exit 1
+  description = Find Lua headers
+
+build build/binding/includes.rsp: lua_headers
+build build/binding/wrapper.o: cxx build/binding/wrapper.cpp | build/binding/includes.rsp || $rtl
+  extra = -I$package_dir -Ibuild/binding -DENABLE_XCOROUTINE=true @build/binding/includes.rsp
+build $package_dir/_UT_$top.so: shared build/binding/wrapper.o | binding-libs link-inputs
+  libs = -L$package_dir -lUT$top $binding_runtime_flags
+
+build example.lua: copy lua/example.lua
+build $package_dir/UT_$top.lua: copy lua/dut.lua
+build package: phony $package_dir/_UT_$top.so $package_dir/UT_$top.lua $package_dir/$top.xscfg runtime-files binding-libs example.lua
+build test: run package
+  cmd = env LUA_PATH=$binding_sdk/'?.lua;;' lua example.lua
+  label = Test UT_$top

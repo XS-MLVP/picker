@@ -11,12 +11,12 @@ After following [installation](../guides/installation.md) in a source checkout, 
 | `src/codegen/` | Convert parsed data into template inputs |
 | `include/codegen/render_tags.hpp` | The only place template variables are declared |
 | `template/lib/` | Simulator wrappers and build configuration |
-| `template/python/` and other language directories | Generated language interfaces and build templates |
+| `template/<language>/` | The language interface, example and `build.ninja`. Edit `template/python/build.ninja` to change how the Python extension is linked or tested. |
 | `test/` | Unit, export integration, and release script tests |
 | `example/` | Runnable designs and tests |
 | `doc/zh/`, `doc/en/` | Chinese and English documentation |
 
-To fix generated code, edit its template and export an example again to verify it. Libraries under `dependence/` are maintained separately; commit dependency changes in their own repositories.
+To change generated source code, edit its template and export an example. Custom templates passed with `--sdir` follow the same layout as `template/`. Write build commands and package inputs in Ninja. Picker generates the top-level `build.ninja` with the selected export options and discovered files. Libraries under `dependence/` are maintained separately. Commit dependency changes in their own repositories.
 
 ## Template variables
 
