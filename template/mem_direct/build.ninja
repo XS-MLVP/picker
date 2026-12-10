@@ -5,7 +5,7 @@ rule configure
   generator = 1
   depfile = .configure.d
   description = Discover model headers and address shards
-build build.ninja | .configured: configure standalone.py native.py common.py
+build build.ninja | .configured: configure probe.json standalone.py native.py common.py
 
 rule cxx
   command = $cxx $base_flags $standard -I$sdk_include $model_flags $extra -MMD -MF $out.d -c $in -o $out

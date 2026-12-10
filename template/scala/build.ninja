@@ -1,52 +1,40 @@
-## set top = __TOP_MODULE_NAME__
-## set jni_library = "build/jvm/libUT_" + top + "." + __JNI_LIB_SUFFIX__
-## set java_sources = "build/binding/java-sources.zip"
-## set jarfile = "$package_dir/UT_" + top + "-scala.jar"
 # Compile the Java JNI wrapper before the Scala sources that use it.
-# The resulting JAR includes the native libraries, {{top}}.xscfg and scala/example.scala's main class.
+# The JAR includes the native libraries, signal database and scala/example.scala's main class.
 native_dir = build/jvm
 signal_database = build/jvm-config.bin
-sdk_arg = {{ninja_arg(__XSPCOMM_JAR__)}}
-sdk_jar = {{ninja_path("", __XSPCOMM_JAR__)}}
-## if __COPY_XSPCOMM_LIB__
-build $package_dir/xspcomm-scala.jar: copy $sdk_jar
-## endif
+jni_library = $native_dir/libUT_$top.$jni_suffix
+java_sources = build/binding/java-sources.zip
+jarfile = $package_dir/UT_${top}-scala.jar
 
 # Archive SWIG's exact set of generated Java sources for javac.
 rule swig_jvm
   command = work=$$(mktemp -d build/binding/java.XXXXXX) && trap 'rm -rf "$$work"' EXIT && $
-      swig -c++ -java -package com.ut.{{top}} -I. -Ibuild/binding -MMD -MF build/binding/swig.d $
-      -MT $out -outdir "$$work" -o $out $in && jar cfM {{java_sources}}.tmp -C "$$work" . && mv {{java_sources}}.tmp {{java_sources}}
+      swig -c++ -java -package com.ut.$top -I. -Ibuild/binding -MMD -MF build/binding/swig.d $
+      -MT $out -outdir "$$work" -o $out $in && jar cfM $java_sources.tmp -C "$$work" . && mv $java_sources.tmp $java_sources
   depfile = build/binding/swig.d
   deps = gcc
   description = SWIG $in
-## if __SIMULATOR__ == "gsim"
-build build/binding/wrapper.cpp | {{java_sources}}: swig_jvm scala/dut.i | dut_base.hpp
-## else
-build build/binding/UT_{{top}}_dpi.hpp: copy $dpi_header
-build build/binding/wrapper.cpp | {{java_sources}}: swig_jvm scala/dut.i | dut_base.hpp build/binding/UT_{{top}}_dpi.hpp
-## endif
+build build/binding/wrapper.cpp | $java_sources: swig_jvm scala/dut.i | dut_base.hpp binding-dpi-headers
 build build/binding/wrapper.o: cxx build/binding/wrapper.cpp || build/model.json
   extra = -Ibuild/jvm -Ibuild/binding -DENABLE_XCOROUTINE=true $jni_includes
-build {{jni_library}}: shared build/binding/wrapper.o | binding-libs link-inputs
-  libs = -Lbuild/jvm -lUT{{top}} $binding_runtime_flags
+build $jni_library: shared build/binding/wrapper.o | binding-libs link-inputs
+  libs = -Lbuild/jvm -lUT$top $binding_runtime_flags
 
-build build/binding/JavaUT_{{top}}.java: copy scala/dut.java
-build build/binding/UT_{{top}}.scala: copy scala/dut.scala
+build build/binding/JavaUT_$top.java: copy scala/dut.java
+build build/binding/UT_$top.scala: copy scala/dut.scala
 build example.scala: copy scala/example.scala
 rule jvm_package
   command = work=$$(mktemp -d build/classes.XXXXXX) && trap 'rm -rf "$$work"' EXIT && $
-      mkdir "$$work/src" "$$work/classes" && (cd "$$work/src" && jar xf "$$OLDPWD/{{java_sources}}") && $
-      javac -d "$$work/classes" -cp $sdk_arg "$$work/src/"*.java build/binding/JavaUT_{{top}}.java && $
-      scalac -d "$$work/classes" -classpath "$$work/classes":$sdk_arg build/binding/UT_{{top}}.scala example.scala && $
-      cp build/jvm-config.bin "$$work/classes/{{top}}.xscfg" && $
+      mkdir "$$work/src" "$$work/classes" && (cd "$$work/src" && jar xf "$$OLDPWD/$java_sources") && $
+      javac -d "$$work/classes" -cp $binding_sdk "$$work/src/"*.java build/binding/JavaUT_$top.java && $
+      scalac -d "$$work/classes" -classpath "$$work/classes":$binding_sdk build/binding/UT_$top.scala example.scala && $
+      cp build/jvm-config.bin "$$work/classes/$top.xscfg" && $
       jar cfm $out.tmp scala/MANIFEST.MF -C "$$work/classes" . -C build/jvm . && mv $out.tmp $out
   description = JAR $out
-build {{jarfile}}: jvm_package {{java_sources}} {{jni_library}} build/jvm-config.bin scala/MANIFEST.MF $
-    build/binding/JavaUT_{{top}}.java build/binding/UT_{{top}}.scala example.scala $
-    | runtime-files binding-libs $sdk_jar{% if __COPY_XSPCOMM_LIB__ %} $package_dir/xspcomm-scala.jar{% endif %}
+build $jarfile: jvm_package $java_sources $jni_library build/jvm-config.bin scala/MANIFEST.MF $
+    build/binding/JavaUT_$top.java build/binding/UT_$top.scala example.scala | runtime-files binding-libs binding-sdk
 
-build package: phony {{jarfile}} binding-libs
+build package: phony $jarfile binding-libs
 build test: run package
-  cmd = scala -cp $sdk_arg:{{jarfile}} com.ut.example
-  label = Test UT_{{top}}
+  cmd = scala -cp $binding_sdk:$jarfile com.ut.example
+  label = Test UT_$top

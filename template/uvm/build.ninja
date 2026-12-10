@@ -1,23 +1,18 @@
 ninja_required_version = 1.10
-pkg = {{package_name}}
-builddir = $pkg/build
 
 # Locate the installed SDK and vendor tools on the build machine. Only paths
 # and the list of SDK files to deliver are generated, not the compile commands.
 rule configure
-  command = python3 uvm_config.py && touch $builddir/configured build.ninja
+  command = python3 configure_uvm.py && touch $builddir/configured build.ninja
   depfile = $builddir/sdk.d
   generator = 1
 rule copy
   command = cp -fL $in $out
-build build.ninja | $builddir/configured: configure uvm_config.py || uvm-paths.ninja
-include uvm-paths.ninja
 
 rule swig
   command = swig '-DMODULE_NAME="tlm_pbsb"' -python -c++ -DUSE_VCS -I$sdk_include -MMD -MF $builddir/swig.d -MT $out -outdir $pkg -o $out $in
   depfile = $builddir/swig.d
   deps = gcc
-build $builddir/tlmps.cpp | $pkg/tlm_pbsb.py: swig $tlm/python.i
 
 # Compile the SystemC bridge before vlogan. Changes to a transaction only
 # invalidate vlogan and elaboration, not SWIG or the C++ bridge.
@@ -25,22 +20,21 @@ rule syscan
   command = syscan -cpp g++ -cc gcc -full64 -cflags -g -cflags -DVCS -cflags -I. -tlm2 $
       -cflags -I$vcs_arg/include/systemc232/tlm_utils -cflags -I$uvmc_arg/src/connect/sc $
       -cflags -DUSE_VCS -cflags -I$python_include -cflags -I$sdk_include -Mdir=$builddir $in && touch $out
-build $builddir/syscan.stamp: syscan $uvmc/src/connect/sc/uvmc.cpp $tlm/pubsub.cpp $builddir/tlmps.cpp
 
 rule vlogan
   command = vlogan -q -full64 -sverilog +incdir+$uvm_arg/src +incdir+$uvmc_arg/src/connect/sv $
       -timescale=1ns/1ps +define+UVM_OBJECT_MUST_HAVE_CONSTRUCTOR +incdir+$pkg $in -Mdir=$builddir && touch $out
-## if generate_dut
-## set transaction_dir = "."
-## else
-## set transaction_dir = ".."
-## endif
-build $builddir/vlogan.stamp: vlogan $uvm/src/uvm_pkg.sv $uvmc/src/connect/sv/uvmc_pkg.sv {% if rtl_file_path != "" %}{{ninja_path("", rtl_file_path)}} {% endif %}$example_sv | $pkg/xagent.sv $pkg/utils_pkg.sv {% for trans in transactions %}{{ninja_path(transaction_dir, trans.filepath)}} {% endfor %}|| $builddir/syscan.stamp
 
 rule elaborate
   command = vcs -sysc=deltasync -lca -full64 -sysc -cpp g++ -cc gcc -timescale=1ns/1ps $
       -P $pli_arg/novas.tab $pli_arg/pli.a -CFLAGS -DVCS $uvm_arg/src/dpi/uvm_dpi.cc $
       -e VcsMain sv_main $vcs_arg/linux64/lib/vcs_tls.o -slave -o $out -Mdir=$builddir
+
+# The configuration supplies the vendor paths and the concrete vlogan inputs.
+include uvm-paths.ninja
+build build.ninja | $builddir/configured: configure uvm_project.json configure_uvm.py || uvm-paths.ninja
+build $builddir/tlmps.cpp | $pkg/tlm_pbsb.py: swig $tlm/python.i
+build $builddir/syscan.stamp: syscan $uvmc/src/connect/sc/uvmc.cpp $tlm/pubsub.cpp $builddir/tlmps.cpp
 build $pkg/_tlm_pbsb.so: elaborate $builddir/syscan.stamp $builddir/vlogan.stamp | $pli/novas.tab $pli/pli.a $uvm/src/dpi/uvm_dpi.cc $vcs/linux64/lib/vcs_tls.o
 
 rule example

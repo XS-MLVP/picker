@@ -1,6 +1,8 @@
 {
   "public_headers": ["dut_base.hpp", "dut_type.hpp"],
-  "model_headers": {{__SIMULATOR__ == "gsim"}},
-  "sdk_trees": { {{json(__XSPCOMM_INCLUDE__)}}: "include" },
-  "sdk_libraries": { {{json(__XSPCOMM_LIB__)}}: "libxspcomm.*" }
+  "model_headers": true,
+  "dpi_header_dir": "$package_dir",
+  "sdk": "include",
+  "copy_sdk_to": "include",
+  "copy_libraries": "libxspcomm.*"
 }

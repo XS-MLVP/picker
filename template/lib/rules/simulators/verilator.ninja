@@ -1,0 +1,28 @@
+modeldir = build/DPI$top
+root_header = $modeldir/V${top}___024root.h
+dpi_header = $modeldir/V${top}__Dpi.h
+
+rule verilator_format
+  command = env PATH=$sim_path $sim_env $verilator --version > build/verilator.version && $python rules/model.py format
+  restat = 1
+  description = Detect Verilator manifest format
+build build/verilator.format | build/verilator.version: verilator_format $simulator_file | rules/model.py rules/common.py
+
+rule translate
+  command = env PATH=$sim_path $sim_env $verilator --cc --MMD --make "$$(cat build/verilator.format)" --Mdir "$$PWD/$modeldir" $
+      --prefix V$top --top-module ${top}_top -Wno-fatal -O3 --instr-count-dpi 0 -I. -f filelist.f $
+      $export_simflags $simflags $feature_flags ${top}_top.sv && $python rules/model.py
+  depfile = build/model.d
+  restat = 1
+  description = Verilate ${top}_top.sv
+build build/model.json | $root_header $dpi_header: translate filelist.f ${top}_top.sv | build/verilator.format build/verilator.version rules/model.py rules/common.py
+
+# Force-load exported DPI symbols, even if no wrapper object references them.
+model_libs = $load_model_archive $sim_libs -lz -ldl
+build build/$dut_library: shared build/dut_base.o | $model_archive link-inputs
+  libs = $model_libs
+probe_model_libs = $model_libs
+
+build verilator-coverage: run
+  cmd = verilator_coverage -write-info coverage.info V${top}_coverage.dat && genhtml coverage.info --output-directory coverage
+  label = Coverage report

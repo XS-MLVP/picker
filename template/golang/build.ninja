@@ -1,29 +1,26 @@
-## set top = __TOP_MODULE_NAME__
-# golang/example.go imports UT_{{top}} from the generated GOPATH.
-go_package_dir = $package_dir/golang/src/UT_{{top}}
+# golang/example.go imports the DUT package from the generated GOPATH.
+go_package_dir = $package_dir/golang/src/UT_$top
 native_dir = $go_package_dir
-signal_database = $go_package_dir/{{top}}.xscfg
-## if __SIMULATOR__ == "vcs"
+signal_database = $go_package_dir/$top.xscfg
 coverage_dir = $go_package_dir
-## endif
 
 rule swig
-  command = mkdir -p $go_package_dir && swig -c++ -go -intgosize 64 -module UT_{{top}} -I. -I$go_package_dir $
+  command = mkdir -p $go_package_dir && swig -c++ -go -intgosize 64 -module UT_$top -I. -I$go_package_dir $
       -MMD -MF build/binding/swig.d -MT $out -outdir $go_package_dir -o $out $in
   depfile = build/binding/swig.d
   deps = gcc
   description = SWIG $in
-build build/binding/wrapper.cpp | $go_package_dir/UT_{{top}}.go: swig golang/dut.i | dut_base.hpp
+build build/binding/wrapper.cpp | $go_package_dir/UT_$top.go: swig golang/dut.i | dut_base.hpp
 build build/binding/wrapper.o: cxx build/binding/wrapper.cpp || build/model.json
   extra = -I$go_package_dir -Ibuild/binding -DENABLE_XCOROUTINE=true
-build $go_package_dir/UT_{{top}}.so: shared build/binding/wrapper.o | binding-libs link-inputs
-  libs = -L$go_package_dir -lUT{{top}} $binding_runtime_flags
+build $go_package_dir/UT_$top.so: shared build/binding/wrapper.o | binding-libs link-inputs
+  libs = -L$go_package_dir -lUT$top $binding_runtime_flags
 
 build example.go: copy golang/example.go
-build $go_package_dir/UT_{{top}}_Wrapper.go: copy golang/dut.go
+build $go_package_dir/UT_${top}_Wrapper.go: copy golang/dut.go
 build $go_package_dir/go.mod: copy golang/go.mod
-build package: phony $go_package_dir/UT_{{top}}.so $go_package_dir/UT_{{top}}.go $go_package_dir/UT_{{top}}_Wrapper.go $
-    $go_package_dir/go.mod $go_package_dir/{{top}}.xscfg runtime-files binding-libs example.go
+build package: phony $go_package_dir/UT_$top.so $go_package_dir/UT_$top.go $go_package_dir/UT_${top}_Wrapper.go $
+    $go_package_dir/go.mod $go_package_dir/$top.xscfg runtime-files binding-libs example.go
 build test: run package
-  cmd = env GO111MODULE=off GOPATH="$$PWD/$package_dir/golang":{{ninja_arg(__XSPCOMM_GOLANG__)}} go run example.go
-  label = Test UT_{{top}}
+  cmd = env GO111MODULE=off GOPATH="$$PWD/$package_dir/golang":$binding_sdk go run example.go
+  label = Test UT_$top

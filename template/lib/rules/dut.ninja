@@ -1,0 +1,39 @@
+# The project settings in build.ninja come from rules/project.json.
+# `make` records overrides before starting Ninja; direct Ninja uses the same setup.
+builddir = build
+standard = -std=c++20
+coverage_target = no-coverage
+coverage_enabled = 0
+configure_step = discover
+discovery_depfile = build/discover.d
+include config.ninja
+include rules/compile_and_link_rules.ninja
+include rules/toolchain_and_make_overrides.ninja
+
+# Snapshot the configured compiler before a platform-specific toolchain override.
+configured_cxx = $cxx
+sim_path = $simulator_dir:"$$PATH"
+sdk_link = -L$sdk_lib -lxspcomm
+sdk_rpath = -Wl,-rpath,$sdk_lib
+include rules/discovered_sources_and_sdk_files.ninja
+
+# Language packages may place these inside a JAR or a GOPATH instead.
+native_dir = $package_dir
+signal_database = $package_dir/$top.xscfg
+coverage_dir = $package_dir
+
+rule configure
+  command = $python rules/discover_build_inputs.py $configure_step "$package_dir" "$native_dir" $
+      "$coverage_enabled" "$coverage_dir" $probe_settings $prefer_brew $configured_cxx
+  depfile = $discovery_depfile
+  generator = 1
+  description = Configure $top ($configure_step)
+
+build build/dut_base.o: cxx dut_base.cpp || build/model.json
+  opt = $opt_fast
+build release: phony $release_target
+default release
+build no-coverage: run
+  cmd = echo 'No coverage report target for this configuration'
+  label = Coverage report
+build coverage: phony $coverage_target

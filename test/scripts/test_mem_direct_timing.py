@@ -1,5 +1,6 @@
 """Verify the mem_direct generator follows the Verilator model's C++ contract."""
 from pathlib import Path
+import json
 import os
 import shutil
 import subprocess
@@ -17,11 +18,9 @@ def render_build(source):
         shutil.copyfile(templates / 'mem_direct' / name, source / name)
     shutil.copyfile(templates / 'lib/rules/common.py', source / 'common.py')
     shutil.copyfile(templates / 'mem_direct/native.py', source / 'native.py')
-    script = (templates / 'mem_direct/standalone.py').read_text()
-    for tag, value in [('TOP_MODULE_NAME', 'Probe'), ('SIMULATOR', 'verilator'),
-                       ('XSPCOMM_LIB', str(ROOT / 'build/dependence/xcomm/lib')), ('XSPCOMM_INCLUDE', '.')]:
-        script = script.replace('{{json(__' + tag + '__)}}', repr(value))
-    (source / 'standalone.py').write_text(script)
+    shutil.copyfile(templates / 'mem_direct/standalone.py', source / 'standalone.py')
+    (source / 'probe.json').write_text(json.dumps({'top': 'Probe', 'sim': 'verilator', 'include': '.',
+                                                   'lib': str(ROOT / 'build/dependence/xcomm/lib')}))
 
 
 class MemDirectTimingTest(unittest.TestCase):

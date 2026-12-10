@@ -118,7 +118,7 @@ namespace picker { namespace codegen {
     {
         // Each file is emitted directly: a two-pass regex/inja expansion made
         // the generated function name impossible to follow from the template.
-        // Write into the destination, after recursive_render: the emitted C++
+        // Write into the destination after rendering source templates: the emitted C++
         // contains nested braces such as {{".field", 1, ...}} for struct
         // layouts, which inja would otherwise parse as a template expression.
         for (size_t i = 0; i < offset_files.size(); ++i) {
@@ -145,25 +145,12 @@ namespace picker { namespace codegen {
         inja::Environment env;
         nlohmann::json data;
         std::string erro_message;
-        register_build_renderers(env);
         std::vector<std::vector<std::string>> offset_files;
         std::string offset_funcs, offset_funcs_define; // Calls and declarations for the generated offset functions.
-        std::string src_dir = opts.source_dir; // "mem_direct" folder has been added in the upper level
+        const std::filesystem::path source = opts.source_dir;
+        const auto rules = source.parent_path() / "lib/rules";
         std::string dst_dir = opts.target_dir;
-        std::string dst_dir_tmp = std::filesystem::path(dst_dir).parent_path().string() + "/mem_direct_tmp";
-        // copy files
-        std::filesystem::create_directories(dst_dir_tmp);
-        std::filesystem::copy(src_dir + "/gen_addr.hpp", dst_dir_tmp + "/gen_addr.hpp", std::filesystem::copy_options::overwrite_existing);
-        std::filesystem::copy(src_dir + "/gen_addr.cpp", dst_dir_tmp + "/gen_addr.cpp", std::filesystem::copy_options::overwrite_existing);
-        std::filesystem::copy(src_dir + "/Makefile", dst_dir_tmp + "/Makefile", std::filesystem::copy_options::overwrite_existing);
-        if (std::filesystem::exists(src_dir + "/standalone.py")) {
-            auto rules = std::filesystem::path(src_dir).parent_path() / "lib/rules";
-            for (auto name : {"standalone.py", "native.py", "build.ninja", "sources.ninja"})
-                std::filesystem::copy_file(std::filesystem::path(src_dir) / name, std::filesystem::path(dst_dir_tmp) / name,
-                                           std::filesystem::copy_options::overwrite_existing);
-            std::filesystem::copy_file(rules / "common.py", std::filesystem::path(dst_dir_tmp) / "common.py",
-                                       std::filesystem::copy_options::overwrite_existing);
-        }
+        if (!std::filesystem::create_directories(dst_dir)) { PK_FATAL("Target directory already exists: %s", dst_dir.c_str()); }
         generate_offset(variables, offset_files, offset_funcs, offset_funcs_define);
         data[tags::top_module_name] = opts.source_module_name_list[0];
         data[tags::native_type_ids] = nlohmann::json::array();
@@ -175,7 +162,18 @@ namespace picker { namespace codegen {
         data[tags::xspcomm_lib]     = cpplib_location;
         data[tags::xspcomm_include] = picker::get_xcomm_lib("include", erro_message);
         data[tags::simulator]       = opts.sim;
-        recursive_render(dst_dir_tmp, dst_dir, data, env);
+        for (auto name : {"gen_addr.hpp", "gen_addr.cpp"})
+            export_template_file(source / name, std::filesystem::path(dst_dir) / name, data, env);
+        const bool config_build = std::filesystem::is_regular_file(rules / "configure_project.py");
+        export_template_file(source / "Makefile", dst_dir + "/Makefile", data, env, config_build);
+        if (std::filesystem::exists(source / "standalone.py")) {
+            for (auto name : {"standalone.py", "native.py", "build.ninja", "sources.ninja"})
+                export_template_file(source / name, std::filesystem::path(dst_dir) / name, data, env, config_build);
+            export_template_file(rules / "common.py", dst_dir + "/common.py", data, env, config_build);
+            const nlohmann::json config = {{"top", opts.source_module_name_list[0]}, {"sim", opts.sim},
+                                           {"lib", cpplib_location}, {"include", data.at(tags::xspcomm_include)}};
+            write_file(dst_dir + "/probe.json", config.dump(2) + "\n");
+        }
         // After rendering: these files are final C++, not templates.
         write_offset_files(offset_files, dst_dir);
     }

@@ -2,7 +2,7 @@
 # and $opt; -MMD records its transitive headers.
 rule cxx
   command = $cxx -fPIC -ftls-model=global-dynamic -fno-strict-aliasing -march=native $export_cxxflags $standard $
-      -I. -I$sdk_include $model_includes -DUSE_{{upper(__SIMULATOR__)}} $feature_defines $model_defines $extra $cxxflags $opt -MMD -MF $out.d -c $in -o $out
+      -I. -I$sdk_include $model_includes $simulator_define $feature_defines $model_defines $extra $cxxflags $opt -MMD -MF $out.d -c $in -o $out
   depfile = $out.d
   deps = gcc
   description = CXX $in
@@ -14,8 +14,8 @@ rule archive
 rule link
   command = $cxx $link_prefix $ldflags -o $out $in $libs $export_ldlibs $ldlibs
   description = LINK $out
-rule shared
-  command = $cxx {% if __SHARED_LIB_SUFFIX__ == "dylib" %}-dynamiclib -Wl,-install_name,@rpath/"$$(basename $out)" -Wl,-undefined,dynamic_lookup{% else %}-shared -Wl,-soname,"$$(basename $out)"{% endif %} $link_prefix $ldflags -o $out $in $libs $export_ldlibs $ldlibs
+rule link_probes
+  command = $cxx $link_prefix $ldflags -o $out $in $probe_model_libs $sdk_link $sdk_rpath $probe_ldlibs $export_ldlibs $ldlibs
   description = LINK $out
 rule copy
   command = cp -fL $in $out

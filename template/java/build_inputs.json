@@ -1,3 +1,6 @@
 {
-  "jni_headers": true
+  "jni_headers": true,
+  "dpi_header_dir": "build/binding",
+  "sdk": "java/xspcomm-java.jar",
+  "copy_sdk_file": "xspcomm-java.jar"
 }

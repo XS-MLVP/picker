@@ -18,15 +18,17 @@ To use a different Python package name, such as `Arithmetic`, add `--tname Arith
 
 ### Incremental builds
 
-The generated `Makefile` points to the selected language package. For a Python export, open `python/build.ninja` for the SWIG command, native extension, package contents and test. Edit `python/example.py` to change what `make test` runs. The top-level `build.ninja` builds the simulator model, DUT library and `mem_direct` address probe, and includes `python/build.ninja` directly.
+Picker renders the DUT sources and writes the export settings to `rules/project.json`. The language's `build_inputs.json` is plain JSON, and its `build.ninja` is ordinary Ninja; both are copied verbatim. Python reads the configuration to produce the top-level `build.ninja` even with `--autobuild false`. No simulator is needed for this step.
 
-- `rules/compile_and_link_rules.ninja` defines the common compiler, archiver and linker commands.
-- `rules/toolchain_and_make_overrides.ninja` records local tools and Make overrides.
-- `python/build_inputs.json` identifies the interpreter and SDK files the package needs. At build time `rules/discovered_sources_and_sdk_files.ninja` lists the discovered files, model sources and address probes.
+| What to change in a Python export | File |
+| --- | --- |
+| Export settings and default Make job count (`jobs`, `cflags`, `vflags`, `copy_sdk`) | `rules/project.json` |
+| Compiler, linker and optimization overrides (`cxx`, `ldlibs`, `opt_fast`, etc.) | `config.ninja` |
+| Which SDK files the Python package needs | `python/build_inputs.json` |
+| SWIG, extension linking, packaging or the test command | `python/build.ninja` |
+| What the example tests | `python/example.py` |
 
-The package's build rules are readable immediately after export. Running `ninja` directly also performs first-time setup.
-
-Edit `config.ninja` to set `cxx`, `cxxflags`, `ldflags`, `ldlibs`, `simflags` or the model optimization levels `opt_fast`, `opt_slow`, `opt_global`.
+The entry manifest includes the selected simulator (e.g. `rules/simulators/verilator.ninja`) and language package. After translation, `rules/discovered_sources_and_sdk_files.ninja` lists model sources, address probes and SDK copies. Re-export to change the top module, language, simulator or signal-access mode: these choices also affect the generated sources.
 
 ```sh
 make -C build/Adder -j4          # build and package with one job budget

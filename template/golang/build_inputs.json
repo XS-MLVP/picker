@@ -1,3 +1,4 @@
 {
-  "sdk_trees": { {{json(__XSPCOMM_GOLANG__)}}: "golang" }
+  "sdk": "golang",
+  "copy_sdk_to": "golang"
 }

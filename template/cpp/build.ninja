@@ -1,23 +1,17 @@
-## set top = __TOP_MODULE_NAME__
-# Use UT_{{top}}.hpp from C++. `make test` runs the program built from cpp/example.cpp.
+# `make test` runs the program built from cpp/example.cpp.
 build example.cpp: copy cpp/example.cpp
-build $package_dir/UT_{{top}}.hpp: copy cpp/dut.hpp
-build $package_dir/UT_{{top}}.cpp: copy cpp/dut.cpp
-## if __SIMULATOR__ == "gsim"
-build cpp-headers: phony $package_dir/UT_{{top}}.hpp runtime-files
-## else
-build $package_dir/UT_{{top}}_dpi.hpp: copy $dpi_header
-build cpp-headers: phony $package_dir/UT_{{top}}.hpp $package_dir/UT_{{top}}_dpi.hpp
-## endif
+build $package_dir/UT_$top.hpp: copy cpp/dut.hpp
+build $package_dir/UT_$top.cpp: copy cpp/dut.cpp
+build cpp-headers: phony $package_dir/UT_$top.hpp binding-dpi-headers
 
-build build/binding/dut.o: cxx $package_dir/UT_{{top}}.cpp | cpp-headers
+build build/binding/dut.o: cxx $package_dir/UT_$top.cpp | cpp-headers
   extra = -I$package_dir -DENABLE_XCOROUTINE=true
 build build/binding/example.o: cxx example.cpp | cpp-headers
   extra = -I$package_dir -DENABLE_XCOROUTINE=true
-build $package_dir/UT{{top}}_example: link build/binding/dut.o build/binding/example.o | binding-libs link-inputs
-  libs = -L$package_dir -lUT{{top}} $binding_runtime_flags
+build $package_dir/UT${top}_example: link build/binding/dut.o build/binding/example.o | binding-libs link-inputs
+  libs = -L$package_dir -lUT$top $binding_runtime_flags
 
-build package: phony $package_dir/UT{{top}}_example $package_dir/{{top}}.xscfg runtime-files binding-libs
+build package: phony $package_dir/UT${top}_example $package_dir/$top.xscfg runtime-files binding-libs
 build test: run package
-  cmd = ./$package_dir/UT{{top}}_example
-  label = Test UT_{{top}}
+  cmd = ./$package_dir/UT${top}_example
+  label = Test UT_$top

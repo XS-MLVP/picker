@@ -1,9 +1,9 @@
-# make builds {{__TOP_MODULE_NAME__}} in {% if __VERBOSE__ == "ON" %}UT_{{__TOP_MODULE_NAME__}}/{% else %}./{% endif %} by default. `make test` runs the example.
-# See {{__TARGET_LANGUAGE__}}/build.ninja for this package's files and test command.
+# `make` builds the selected language package. `make test` runs its example.
+# build.ninja lists the selected rule files; rules/project.json holds export settings.
 
 NINJA ?= ninja
 PYTHON ?= python3
-NPROC ?= {{__BUILD_THREADS__}}
+NPROC ?= $(shell $(PYTHON) rules/configure_project.py jobs)
 jobs = $(or $(patsubst -j%,%,$(lastword $(filter -j%,$(MAKEFLAGS)))),$(NPROC))
 
 .DEFAULT_GOAL := all

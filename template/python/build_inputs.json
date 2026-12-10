@@ -1,4 +1,5 @@
 {
   "python_interpreter": true,
-  "sdk_trees": { {{json(__XSPCOMM_PYTHON__)}}: "xspcomm" }
+  "sdk": "python/xspcomm",
+  "copy_sdk_to": "xspcomm"
 }

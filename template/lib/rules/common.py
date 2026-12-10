@@ -17,11 +17,12 @@ def arguments(argv):
 def write(path, text):
     path = Path(path)
     if path.exists() and path.read_text() == text:
-        return
+        return False
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile('w', dir=path.parent, delete=False) as stream:
         stream.write(text)
     os.replace(stream.name, path)
+    return True
 
 
 def depfile(path, target, inputs):

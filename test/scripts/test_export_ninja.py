@@ -41,12 +41,11 @@ class NinjaExport(unittest.TestCase):
                       '--sdir', ROOT / 'template', '--lang', 'python', '-j', '2'], self.base)
         self.simulate(8)
         manifest = (self.project / 'build.ninja').read_text()
-        self.assertIn('verilator --cc', manifest)
+        self.assertIn('include rules/simulators/verilator.ninja', manifest)
         self.assertIn('include python/build.ninja', manifest)
         binding = (self.project / 'python/build.ninja').read_text()
-        self.assertIn('swig -c++ -python -interface _UT_Sum', binding)
-        self.assertIn('$package_dir/libUT_Sum.py: swig python/dut.i', binding)
-        self.assertIn('$package_dir/_UT_Sum.so: shared build/binding/wrapper.o', binding)
+        self.assertEqual(binding, (ROOT / 'template/python/build.ninja').read_text())
+        self.assertIn('swig -c++ -python -interface _UT_Sum', self.command(['ninja', '-t', 'commands', '_UT_Sum.so']))
         self.assertIn('libUTSum.so', self.command(['ninja', '-t', 'query', 'binding-libs']))
         source_list = self.project / 'rules/discovered_sources_and_sdk_files.ninja'
         self.assertIn('VSum.cpp', source_list.read_text())
@@ -58,6 +57,15 @@ class NinjaExport(unittest.TestCase):
         self.command(['make', '-j2'])
         self.simulate(12)
         self.assertEqual(compiled, wrapper.stat().st_mtime_ns)
+
+        # Plain JSON edits also work through direct Ninja without re-exporting or calling Make.
+        project_file = self.project / 'rules/project.json'
+        options = json.loads(project_file.read_text())
+        options['cflags'] = '-DPROJECT_JSON_TEST=1'
+        project_file.write_text(json.dumps(options))
+        self.command(['ninja', '-j2'])
+        self.assertIn('-DPROJECT_JSON_TEST=1', self.command(['ninja', '-t', 'commands', 'build/dut_base.o']))
+        self.assertIn('no work to do', self.command(['ninja', '-j2']))
 
         obj = next((self.project / 'build/obj/fast').glob('*.o'))
         initial = obj.stat().st_mtime_ns
@@ -125,7 +133,8 @@ sidecar = Path(str(lib) + suffix); sidecar.mkdir(exist_ok=True)
                 self.assertIn('filelist.f', args)
                 self.assertIn('+vpi' if simulator == 'vcs' else 'cbk', args)
                 self.assertIn('-cm_dir' if simulator == 'vcs' else '-covdir', args)
-                self.assertIn('cd build && $' + simulator, (self.project / 'build.ninja').read_text())
+                sim_rules = Path('rules/simulators') / (simulator + '.ninja')
+                self.assertEqual((self.project / sim_rules).read_bytes(), (ROOT / 'template/lib' / sim_rules).read_bytes())
                 files = (self.project / 'rules/discovered_sources_and_sdk_files.ninja').read_text()
                 self.assertIn('libDPIAdder.so' + ('.daidir' if simulator == 'vcs' else '.db') + '/design', files)
                 if simulator == 'vcs':
@@ -140,14 +149,20 @@ sidecar = Path(str(lib) + suffix); sidecar.mkdir(exist_ok=True)
         with (templates / 'mem_direct/gen_addr.hpp').open('a') as header:
             header.write('\n// Custom address template\n')
         with (templates / 'python/build.ninja').open('a') as binding:
-            binding.write('\n# Custom Python binding\n')
+            binding.write('\n## Ordinary Ninja comment with literal {{braces}} and {% text %}\n')
+        # Configuration-only export must neither render a build script nor execute a user-supplied copy.
+        configure = templates / 'lib/rules/configure_project.py'
+        configure.write_text(configure.read_text() + '\nif __name__ == "__main__" and sys.argv[1:] == ["export"]:\n'
+                             '    raise SystemExit("custom build script executed during export")\n')
         # An in-place install can leave an obsolete combined template on disk.
         old_rules = Path('rules/language_binding_and_packaging.ninja')
         (templates / 'lib' / old_rules).write_text('## include "selected_language_binding"\n')
         self.command([PICKER, 'export', fir, '--sim', 'gsim', '--rw', 'mem_direct', '--sname', 'Sum',
                       '--sdir', templates, '--tdir', self.project, '--autobuild', 'false'], self.base)
         binding_rules = (self.project / 'python/build.ninja').read_text()
-        self.assertIn('# Custom Python binding', binding_rules)
+        self.assertEqual(binding_rules, (templates / 'python/build.ninja').read_text())
+        self.assertEqual((self.project / 'python/build_inputs.json').read_text(),
+                         (templates / 'python/build_inputs.json').read_text())
         self.assertIn('swig -c++', binding_rules)
         self.assertFalse((self.project / old_rules).exists())
         # Exercise the GSIM adapter and native offset packaging against a small
@@ -175,16 +190,19 @@ cp "$(dirname "$0")"/Sum.h "$(dirname "$0")"/Sum.cpp _SRC/
 ''')
         tool.chmod(0o755)
         self.command(['make', 'NPROC=2', 'GSIM_EXECUTABLE=' + str(tool)])
-        manifest = (self.project / 'build.ninja').read_text()
-        self.assertIn(' export "$$PWD/$root_header" --sdir', manifest)
+        self.assertIn(' export "$PWD/build/_SRC/Sum.h" --sdir', self.command(['ninja', '-t', 'commands', 'build/addresses.json']))
         self.assertIn('Custom address template', (self.project / 'mem_direct/gen_addr.hpp').read_text())
         self.simulate(8)
 
     def test_uvm_example_build(self):
-        transaction = self.base / 'adder_trans.sv'
+        transaction = self.base / "RTL inputs $'with:spaces" / 'adder_trans.sv'
+        transaction.parent.mkdir()
         shutil.copyfile(ROOT / 'example/Pack/adder_trans.sv', transaction)
-        self.command([PICKER, 'pack', transaction.name, '-e'], self.base)
+        self.command([PICKER, 'pack', transaction.relative_to(self.base), '-e'], self.base)
         self.project = self.base / 'uvmpy'
+        self.assertEqual((self.project / 'build.ninja').read_bytes(), (ROOT / 'template/uvm/build.ninja').read_bytes())
+        self.assertIn(str(Path('..') / transaction.relative_to(self.base)),
+                      self.command(['ninja', '-t', 'query', 'adder_trans/build/vlogan.stamp']))
         tools = self.base / 'tools'
         tools.mkdir()
         env = {**os.environ, 'PATH': os.pathsep.join([str(tools), str(PICKER.parent), os.environ['PATH']]),

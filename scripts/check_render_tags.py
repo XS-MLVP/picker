@@ -34,6 +34,7 @@ PLACEHOLDER_RE = re.compile(r"\{\{(.*?)\}\}|\{%(.*?)%\}", re.S)
 
 CATEGORY_ORDER = ("meta", "build", "feature", "dependency", "data", "fragment")
 SCOPE_TEMPLATE = "template_tag"
+SCOPE_LEGACY = "legacy"
 SCOPE_EMBEDDED = "embedded"
 SCOPE_INTERNAL = "internal"
 TYPES = ("string", "boolean", "onoff", "integer", "enumeration", "path", "json", "list", "fragment")
@@ -271,7 +272,7 @@ def validate(entries: list[dict]) -> list[str]:
             errors.append(f"{rel(HEADER)}: {ident} has unknown category {entry['category']}")
         if entry["type"] not in TYPES:
             errors.append(f"{rel(HEADER)}: {ident} has unknown type {entry['type']}")
-        if scope not in (SCOPE_TEMPLATE, SCOPE_EMBEDDED, SCOPE_INTERNAL):
+        if scope not in (SCOPE_TEMPLATE, SCOPE_LEGACY, SCOPE_EMBEDDED, SCOPE_INTERNAL):
             errors.append(f"{rel(HEADER)}: {ident} has unknown scope {scope}")
         if scope == SCOPE_INTERNAL:
             if wire != ident:
@@ -299,8 +300,8 @@ def validate(entries: list[dict]) -> list[str]:
 
     for entry in entries:
         ident, wire, scope = entry["id"], entry["name"], entry["scope"]
-        if scope == SCOPE_TEMPLATE:
-            if not templates.get(wire):
+        if scope in (SCOPE_TEMPLATE, SCOPE_LEGACY):
+            if scope == SCOPE_TEMPLATE and not templates.get(wire):
                 errors.append(f"{ident}: declared but no template references {wire}")
             if not producers.get(ident):
                 errors.append(f"{ident}: declared but no producer writes tags::{ident}")
@@ -476,6 +477,16 @@ def render_docs(entries: list[dict], language: str) -> str:
                              short_usage))
         lines.append("")
 
+    legacy_group = [e for e in entries if e["scope"] == SCOPE_LEGACY]
+    if legacy_group:
+        lines += ["## 自定义构建模板的兼容变量" if zh else "## Compatibility with custom build templates", "",
+                  "旧版 `--sdir` 模板仍可使用这些变量。内置构建规则从 JSON 读取配置。" if zh else
+                  "Older `--sdir` templates can still use these variables. Shipped build rules use JSON configuration.",
+                  "", header, divider]
+        for entry in legacy_group:
+            lines.append(row(entry, producers.get(entry['id'], set()), set(), short_usage))
+        lines.append("")
+
     embedded_group = [e for e in entries if e["scope"] == SCOPE_EMBEDDED]
     if embedded_group:
         lines += ["## 内嵌模板变量", ""] if zh else ["## Embedded template tags", ""]
@@ -549,7 +560,7 @@ def main() -> int:
         print("\n".join(errors), file=sys.stderr)
         return 1
 
-    public = sum(1 for entry in entries if entry["scope"] == SCOPE_TEMPLATE)
+    public = sum(1 for entry in entries if entry["scope"] in (SCOPE_TEMPLATE, SCOPE_LEGACY))
     print(
         f"Checked {public} template tags, {len(entries) - public} embedded/internal keys, "
         f"{len(IGNORED)} ignored tokens and 2 generated pages; declaration, producers, "

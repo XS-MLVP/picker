@@ -1,0 +1,5 @@
+origin = '$$ORIGIN'
+load_model_archive = -Wl,--whole-archive $model_archive -Wl,--no-whole-archive
+rule shared
+  command = $cxx -shared -Wl,-soname,"$$(basename $out)" $link_prefix $ldflags -o $out $in $libs $export_ldlibs $ldlibs
+  description = LINK $out

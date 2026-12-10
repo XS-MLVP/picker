@@ -16,7 +16,7 @@ After following [installation](../guides/installation.md) in a source checkout, 
 | `example/` | Runnable designs and tests |
 | `doc/zh/`, `doc/en/` | Chinese and English documentation |
 
-To fix generated code, edit its template and export an example again to verify it. Libraries under `dependence/` are maintained separately; commit dependency changes in their own repositories.
+To change generated source code, edit its template and export an example. Build files are different: write commands in ordinary Ninja, put package inputs in literal JSON, and keep comments with the rules they explain. `rules/configure_project.py` reads export settings and selects the rule files; no build file needs an Inja tag. Libraries under `dependence/` are maintained separately; commit dependency changes in their own repositories.
 
 ## Template variables
 

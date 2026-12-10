@@ -102,39 +102,43 @@ namespace picker { namespace codegen {
         return false;
     }
 
-    static void render_directory(const std::string &src_dir, const std::string &dst_dir, nlohmann::json &data,
-                                 inja::Environment &env, const std::filesystem::path &skip_file)
+    static void render_directory(const std::filesystem::path &src_dir, const std::filesystem::path &dst_dir,
+                                 nlohmann::json &data, inja::Environment &env,
+                                 const std::set<std::filesystem::path> &skip_files = {}, bool config_build = false)
     {
         if (!std::filesystem::create_directories(dst_dir)) {
             PK_FATAL("Create: %s fail, please check if it is already exists", dst_dir.c_str());
         };
         // Render all files in src_dir to dst_dir
         for (const auto &entry : std::filesystem::directory_iterator(src_dir)) {
-            if (entry.path() == skip_file) continue;
+            if (skip_files.contains(entry.path())) continue;
             if (entry.is_regular_file()) {
-                std::string src_filename, dst_filename, dst_file_content;
-                src_filename = entry.path().filename().string();
+                const auto src_filename = entry.path().filename().string();
                 // In-place installs can leave templates removed by the new
                 // package. Do not render obsolete sidecars or delete files
                 // from the user's template installation.
                 if (data.is_object() && data.value(tags::single_config_database, false) &&
                     (src_filename == "signals.json" || src_filename == "native_layouts.json")) continue;
-                dst_filename = dst_dir + "/" + src_filename;
-                PK_MESSAGE("Render file: %s to %s", src_filename.c_str(), dst_filename.c_str());
-                dst_file_content = env.render_file(entry.path().string(), data);
-                write_file(dst_filename, dst_file_content);
+                const bool build_asset = config_build && (entry.path().extension() == ".ninja" ||
+                    src_filename == "Makefile" || src_filename == "build_inputs.json" || src_dir.filename() == "rules");
+                export_template_file(entry.path(), dst_dir / src_filename, data, env, build_asset);
             } else if (entry.is_directory()) {
-                std::string src_sub_dir, dst_sub_dir;
-                src_sub_dir = entry.path().string();
-                dst_sub_dir = dst_dir + "/" + entry.path().filename().string();
-                render_directory(src_sub_dir, dst_sub_dir, data, env, skip_file);
+                render_directory(entry.path(), dst_dir / entry.path().filename(), data, env, skip_files, config_build);
             }
         }
     }
 
     void recursive_render(std::string &src_dir, std::string &dst_dir, nlohmann::json &data, inja::Environment &env)
     {
-        render_directory(src_dir, dst_dir, data, env, {});
+        render_directory(src_dir, dst_dir, data, env);
+    }
+
+    void export_language_package(const std::filesystem::path &source, const std::filesystem::path &destination,
+                                 nlohmann::json &data)
+    {
+        inja::Environment env;
+        const bool config_build = std::filesystem::is_regular_file(source.parent_path() / "lib/rules/configure_project.py");
+        render_directory(source, destination, data, env, {}, config_build);
     }
 
     static std::string quote_entry(const std::string &entry)
@@ -143,27 +147,36 @@ namespace picker { namespace codegen {
         return "\"" + entry + "\"";
     }
 
-    void register_build_renderers(inja::Environment &env)
+    void export_template_file(const std::filesystem::path &source, const std::filesystem::path &destination,
+                              const nlohmann::json &data, inja::Environment &env, bool verbatim)
     {
+        if (verbatim) {
+            std::filesystem::copy_file(source, destination, std::filesystem::copy_options::overwrite_existing);
+            return;
+        }
         env.add_callback("json", 1, [](inja::Arguments &args) { return args.at(0)->dump(); });
-        env.add_callback("ninja_arg", 1, [](inja::Arguments &args) {
-            std::string word = "'";
-            for (char c : args.at(0)->get<std::string>()) {
-                if (c == '\'') word += "'\\''";
-                else if (c == '$') word += "$$";
-                else word += c;
-            }
-            return word + "'";
-        });
-        env.add_callback("ninja_path", 2, [](inja::Arguments &args) {
-            auto path = std::filesystem::path(args.at(0)->get<std::string>()) / args.at(1)->get<std::string>();
-            std::string token;
-            for (char c : path.string()) {
-                if (c == '$' || c == ' ' || c == ':') token += '$';
-                token += c;
-            }
-            return token;
-        });
+        // Only legacy custom templates interpolate shell arguments or Ninja paths with Inja.
+        if (source.extension() == ".ninja") {
+            env.add_callback("ninja_arg", 1, [](inja::Arguments &args) {
+                std::string word = "'";
+                for (char c : args.at(0)->get<std::string>()) {
+                    if (c == '\'') word += "'\\''";
+                    else if (c == '$') word += "$$";
+                    else word += c;
+                }
+                return word + "'";
+            });
+            env.add_callback("ninja_path", 2, [](inja::Arguments &args) {
+                auto path = std::filesystem::path(args.at(0)->get<std::string>()) / args.at(1)->get<std::string>();
+                std::string token;
+                for (char c : path.string()) {
+                    if (c == '$' || c == ' ' || c == ':') token += '$';
+                    token += c;
+                }
+                return token;
+            });
+        }
+        write_file(destination.string(), env.render_file(source.string(), data));
     }
 
     struct exported_source {
@@ -704,24 +717,41 @@ namespace picker { namespace codegen {
         const auto model_id = identity.str();
         opts.config_model_id = model_id;
         data[tags::config_model_id] = model_id;
-        const bool ninja_build = std::filesystem::is_regular_file(src_dir + "/build.ninja")
-                                 && std::filesystem::is_regular_file(src_dir + "/rules/project.json");
-        std::filesystem::path obsolete_binding;
+        const bool config_build = std::filesystem::is_regular_file(src_dir + "/rules/configure_project.py");
+        const bool ninja_build = config_build || (std::filesystem::is_regular_file(src_dir + "/build.ninja") &&
+                                                  std::filesystem::is_regular_file(src_dir + "/rules/project.json"));
+        std::set<std::filesystem::path> obsolete;
         if (ninja_build) {
             std::string error;
             data[tags::xspcomm_include] = get_xcomm_lib("include", error);
             data[tags::xspcomm_lib] = get_xcomm_lib("lib", error);
             data[tags::copy_xspcomm_lib] = opts.cp_lib;
-            register_build_renderers(env);
-
             if (std::filesystem::is_regular_file(opts.source_dir + "/" + opts.language + "/build.ninja")) {
                 // An in-place installation can leave this obsolete template on disk.
-                obsolete_binding = std::filesystem::path(src_dir) / "rules/language_binding_and_packaging.ninja";
+                obsolete.insert(std::filesystem::path(src_dir) / "rules/language_binding_and_packaging.ninja");
             } else {
                 configure_legacy_binding(opts, data, env);
             }
         }
-        render_directory(src_dir, dst_dir, data, env, obsolete_binding);
+        if (config_build) {
+            obsolete.insert(std::filesystem::path(src_dir) / "build.ninja");
+            obsolete.insert(std::filesystem::path(src_dir) / "rules/project.json");
+        }
+        render_directory(src_dir, dst_dir, data, env, obsolete, config_build);
+        if (config_build) {
+            const nlohmann::json project = {
+                {"top", dst_module_name}, {"lang", opts.language}, {"sim", opts.sim},
+                {"mem_direct", opts.rw_type == SignalAccessType::MEM_DIRECT}, {"trace", data.at(tags::trace)},
+                {"coverage", opts.coverage}, {"checkpoints", opts.checkpoints}, {"vpi", opts.vpi},
+                {"aggregates", data.at(tags::has_aggregate_views)}, {"verdi_mode", opts.verdi_mode},
+                {"verbose", opts.verbose}, {"example", opts.example}, {"copy_sdk", opts.cp_lib},
+                {"jobs", opts.build_threads}, {"cflags", data.at(tags::cflag)}, {"vflags", data.at(tags::vflag)},
+                {"lib_suffix", get_shared_lib_suffix()}, {"lib", data.at(tags::xspcomm_lib)},
+                {"include", data.at(tags::xspcomm_include)}, {"sdk_root", get_xcomm_location()},
+                {"picker", data.at(tags::generator_picker_path)}, {"templates", data.at(tags::generator_template_path)}
+            };
+            write_file(dst_dir + "/rules/project.json", project.dump(2) + "\n");
+        }
         if (ninja_build && opts.rw_type == picker::SignalAccessType::MEM_DIRECT)
             std::filesystem::copy_file(opts.source_dir + "/mem_direct/native.py", dst_dir + "/rules/native.py");
         config::db::Writer database{model_id};

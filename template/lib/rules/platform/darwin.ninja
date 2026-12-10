@@ -1,0 +1,7 @@
+origin = @loader_path
+load_model_archive = -Wl,-force_load,$model_archive
+link_prefix = $link_prefix $platform_ldflags $mac_sim_ldflags
+rule shared
+  command = $cxx -dynamiclib -Wl,-install_name,@rpath/"$$(basename $out)" -Wl,-undefined,dynamic_lookup $
+      $link_prefix $ldflags -o $out $in $libs $export_ldlibs $ldlibs
+  description = LINK $out

@@ -1,15 +1,11 @@
-"""Read {{__SIMULATOR__}}'s generated files and record Ninja dependencies."""
+"""Read the selected simulator's source manifest and record Ninja dependencies."""
 import json
-from pathlib import Path
-import sys
-from common import depfile, load, write
-
-top = {{json(__TOP_MODULE_NAME__)}}
-## if __SIMULATOR__ == "verilator"
 import os
+from pathlib import Path
 import re
 import shlex
-from common import flags
+import sys
+from common import depfile, flags, load, write
 
 
 def version():
@@ -17,17 +13,17 @@ def version():
     return tuple(map(int, text.split('.')[:2]))
 
 
-def select_format():
+def select_format(aggregates):
     if any(c.isspace() for c in str(Path.cwd())):
         sys.exit('Verilator project and build paths must not contain whitespace')
-    required = (5, {% if __HAS_AGGREGATE_VIEWS__ %}48{% else %}20{% endif %})
+    required = (5, 48 if aggregates else 20)
     release = version()
     if release < required:
         sys.exit('Exported ports require Verilator %d.%03d or newer (found %d.%03d)' % (*required, *release))
     write('build/verilator.format', 'json' if release >= (5, 36) else 'cmake')
 
 
-def scan():
+def verilator_sources(top):
     prefix = 'V' + top
     directory = Path('build', 'DPI' + top)
     release = version()
@@ -70,26 +66,23 @@ def scan():
              'cflags': [arg for group in opts.get('cflags', []) for arg in flags(group)], 'ldflags': libs,
              'root_header': root_header, 'generated': generated}
     return model, deps
-## else if __SIMULATOR__ == "gsim"
 
 
-def scan():
+def gsim_sources(top):
     directory = Path('build/_SRC')
     header = str(directory / (top + '.h'))
     generated = sorted(str(p) for p in directory.iterdir() if p.is_file())
     model = dict(fast=sorted(map(str, directory.glob('*.cpp'))), includes=[str(directory)],
                  root_header=header, generated=generated)
     return model, [top + '.fir', *(p for p in generated if p != header)]
-## else
-import os
 
 
-def scan():
-    home = Path(os.environ['{% if __SIMULATOR__ == "vcs" %}VCS_HOME{% else %}UVS_HOME{% endif %}'])
+def vendor_sources(top, sim, options):
+    home = Path(os.environ[sim.upper() + '_HOME'])
     deps = {Path('pli.tab')}
     dirs = set()
     entries = [line.strip().strip('"') for line in Path('filelist.f').read_text().splitlines()]
-    for arg in entries + sys.argv[1:]:
+    for arg in entries + options:
         if arg.startswith('+incdir+'):
             dirs.update(Path(d) for d in arg[8:].split('+') if d)
         elif arg.startswith('-I') and len(arg) > 2:
@@ -100,16 +93,15 @@ def scan():
     for directory in dirs:
         deps.update(directory.glob('*.vh'))
         deps.update(directory.glob('*.svh'))
-    sidecar = Path('build/libDPI' + top + '.so.{% if __SIMULATOR__ == "vcs" %}daidir{% else %}db{% endif %}')
+    sidecar = Path('build/libDPI' + top + ('.so.daidir' if sim == 'vcs' else '.so.db'))
     deps.update(p for p in sidecar.rglob('*') if p.is_file())
-    includes = [str(home / 'include'), 'build'{% if __SIMULATOR__ == "vcs" %}, str(home / 'linux64/lib'){% endif %}]
-    return dict(includes=includes{% if __SIMULATOR__ == "vcs" %}, vcs_lib=str(home / 'linux64/lib'){% endif %}), deps
-## endif
+    model = {'includes': [str(home / 'include'), 'build']}
+    if sim == 'vcs':
+        model['vcs_lib'] = str(home / 'linux64/lib')
+        model['includes'].append(model['vcs_lib'])
+    return model, deps
 
-## if __RW_TYPE__ == "MEM_DIRECT"
-
-def publish_addresses(work):
-    cfg = load('rules/project.json')
+def publish_addresses(cfg, work):
     header = Path(load('build/model.json')['root_header']).resolve()
     templates = Path(cfg['templates']) / 'mem_direct'
     dest = Path('mem_direct')
@@ -119,7 +111,7 @@ def publish_addresses(work):
         if file.is_file() and (file.suffix in ('.cpp', '.hpp') or file.name == 'Makefile'):
             write(dest / file.name, file.read_text())
             generated.append(str(dest / file.name))
-    (work / (top + '.xscfg')).replace('build/address-input.seed')
+    (work / (cfg['top'] + '.xscfg')).replace('build/address-input.seed')
     manifest = Path('build/addresses.json')
     if manifest.exists():
         for old in set(load(manifest)) - set(generated):
@@ -130,19 +122,21 @@ def publish_addresses(work):
     dynamic = set(generated) - {'mem_direct/gen_addr.cpp', 'mem_direct/gen_addr.hpp'}
     depfile('build/addresses.d', manifest, [cfg['picker'], header, *templates.glob('*'), *header.parent.glob('*__Trace*.cpp'), *dynamic])
     write(manifest, json.dumps(generated))
-## endif
+
 
 if __name__ == '__main__':
-## if __RW_TYPE__ == "MEM_DIRECT"
-    if sys.argv[1:2] == ['addresses']:
-        publish_addresses(Path(sys.argv[2]))
+    cfg = load('rules/project.json')
+    if cfg['mem_direct'] and sys.argv[1:2] == ['addresses']:
+        publish_addresses(cfg, Path(sys.argv[2]))
         sys.exit(0)
-## endif
-## if __SIMULATOR__ == "verilator"
-    if sys.argv[1:] == ['format']:
-        select_format()
-        sys.exit(0)
-## endif
-    model, deps = scan()
+    if cfg['sim'] == 'verilator':
+        if sys.argv[1:] == ['format']:
+            select_format(cfg['aggregates'])
+            sys.exit(0)
+        model, deps = verilator_sources(cfg['top'])
+    elif cfg['sim'] == 'gsim':
+        model, deps = gsim_sources(cfg['top'])
+    else:
+        model, deps = vendor_sources(cfg['top'], cfg['sim'], sys.argv[1:])
     depfile('build/model.d', 'build/model.json', deps)
     write('build/model.json', json.dumps(model, sort_keys=True))

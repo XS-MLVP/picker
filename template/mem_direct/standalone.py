@@ -4,13 +4,12 @@ from pathlib import Path
 import shlex
 import subprocess
 import sys
-from common import arguments, depfile, flags, write
+from common import arguments, depfile, flags, load, write
 from native import probe_objects
 
-top = {{json(__TOP_MODULE_NAME__)}}
-sim = {{json(__SIMULATOR__)}}
-sdk = {{json(__XSPCOMM_LIB__)}}
-include = {{json(__XSPCOMM_INCLUDE__)}}
+cfg = load('probe.json')
+top, sim = cfg['top'], cfg['sim']
+sdk, include = cfg['lib'], cfg['include']
 compiler = shlex.split(os.getenv('MEM_DIRECT_CMAKE_CXX') or os.getenv('CXX') or 'c++')
 base = flags(os.getenv('MEM_DIRECT_BASE_CXXFLAGS') or os.getenv('CXXFLAGS', '')) + flags(os.getenv('CFLAGS', ''))
 sources = sorted(Path('.').glob('*.cpp'))

@@ -1,3 +1,4 @@
 {
-  "sdk_trees": { {{json(__XSPCOMM_LUA__)}}: "xspcomm" }
+  "sdk": "lua",
+  "copy_sdk_to": "xspcomm"
 }

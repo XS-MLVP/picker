@@ -21,8 +21,7 @@ namespace picker { namespace codegen {
     static void render_template(const inja::json& data, const std::string& template_path, const std::string& output_path)
     {
         inja::Environment env;
-        register_build_renderers(env);
-        env.write(template_path, data, output_path);
+        export_template_file(template_path, output_path, data, env);
     }
 
     // ============================================================================
@@ -173,10 +172,20 @@ namespace picker { namespace codegen {
 
         // SystemVerilog example and Makefile
         render_template(data, (template_dir / "example.sv").string(), (top_folder / "example.sv").string());
-        render_template(data, (template_dir / "Makefile").string(), (top_folder / "Makefile").string());
-        for (const char *file : {"build.ninja", "uvm_config.py", "uvm-paths.ninja"}) {
+        const bool config_build = fs::is_regular_file(template_dir / "configure_uvm.py");
+        inja::Environment env;
+        for (const char *file : {"Makefile", "build.ninja", config_build ? "configure_uvm.py" : "uvm_config.py", "uvm-paths.ninja"}) {
             if (fs::exists(template_dir / file))
-                render_template(data, (template_dir / file).string(), (top_folder / file).string());
+                export_template_file(template_dir / file, top_folder / file, data, env, config_build);
+        }
+        if (config_build) {
+            auto files = nlohmann::json::array();
+            const fs::path base = generate_dut ? "." : "..";
+            for (const auto &item : data.at("transactions"))
+                files.push_back((base / item.at("filepath").get<std::string>()).string());
+            const nlohmann::json config = {{"package", data.at("package_name")}, {"rtl", data.at("rtl_file_path")},
+                                           {"transactions", files}};
+            write_file((top_folder / "uvm_project.json").string(), config.dump(2) + "\n");
         }
     }
 

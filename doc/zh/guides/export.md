@@ -18,15 +18,17 @@ make -C build/Adder -j4
 
 ### 增量构建
 
-导出目录的 `Makefile` 指向所选的语言包。以 Python 为例，打开 `python/build.ninja` 就能看到 SWIG 命令、原生扩展、打包文件和测试入口。编辑 `python/example.py` 可以修改 `make test` 运行的示例。顶层 `build.ninja` 负责仿真模型、DUT 库和 `mem_direct` 地址探针，并直接引入 `python/build.ninja`。
+Picker 渲染 DUT 源码，把本次导出参数写入 `rules/project.json`。语言包的 `build_inputs.json` 是普通 JSON，`build.ninja` 是原生 Ninja，两者都原样复制。Python 读配置生成顶层 `build.ninja`，即使用 `--autobuild false` 也能立即查看；这一步不需要模拟器。
 
-- `rules/compile_and_link_rules.ninja` 定义了共用的编译、归档和链接命令。
-- `rules/toolchain_and_make_overrides.ninja` 记录本机工具路径和 Make 参数。
-- `python/build_inputs.json` 写明包需要的解释器和 SDK 文件来源。构建时，`rules/discovered_sources_and_sdk_files.ninja` 列出实际找到的文件、模型源码和地址探针。
+| 在 Python 导出工程里想改什么 | 改哪个文件 |
+| --- | --- |
+| 导出参数和 Make 默认并行数，例如 `jobs`、`cflags`、`vflags`、`copy_sdk` | `rules/project.json` |
+| 编译器、链接和优化参数，例如 `cxx`、`ldlibs`、`opt_fast` | `config.ninja` |
+| Python 包需要哪些 SDK 文件 | `python/build_inputs.json` |
+| SWIG、扩展链接、打包或测试的启动命令 | `python/build.ninja` |
+| 测试示例的内容 | `python/example.py` |
 
-语言包的构建规则在导出时就能查看。直接运行 `ninja` 也会完成首次配置。
-
-在 `config.ninja` 中设置 `cxx`、`cxxflags`、`ldflags`、`ldlibs`、`simflags`，以及模型各类源文件的优化参数 `opt_fast`、`opt_slow`、`opt_global`。
+顶层清单直接引入所选模拟器（例如 `rules/simulators/verilator.ninja`）和语言包。模拟器生成代码后，`rules/discovered_sources_and_sdk_files.ninja` 列出模型源文件、地址探针和要复制的 SDK 文件。更换顶层模块、语言、模拟器或信号访问模式时请重新导出，这些选项也会改变源码。
 
 ```sh
 make -C build/Adder -j4          # 编译和打包，共用一个并行度

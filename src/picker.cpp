@@ -515,29 +515,28 @@ namespace {
         for (const auto &kept : lines) { output << kept << "\n"; }
     }
 
-    // Run make in the export directory without a shell: target_dir is user
-    // input, so shell interpolation could execute metacharacters. fork/execvp
-    // keeps the path out of shell syntax.
-    int run_make(const std::string &directory)
+    // Keep the export path and arguments out of shell syntax.
+    int run_in_directory(const std::string &directory, std::initializer_list<const char *> args)
     {
+        std::vector<char *> argv;
+        for (auto arg : args) argv.push_back(const_cast<char *>(arg));
+        argv.push_back(nullptr);
         std::fflush(nullptr);
         const pid_t pid = fork();
-        if (pid < 0) { PK_FATAL("Failed to fork make: %s", std::strerror(errno)); }
+        if (pid < 0) { PK_FATAL("Failed to fork %s: %s", argv[0], std::strerror(errno)); }
         if (pid == 0) {
             if (chdir(directory.c_str()) != 0) {
                 PK_OUTPUT(stderr, "Failed to enter target directory '%s': %s\n", directory.c_str(),
                           std::strerror(errno));
                 _exit(127);
             }
-            // execvp searches PATH, matching the previous shell lookup.
-            char *const argv[] = {const_cast<char *>("make"), nullptr};
-            execvp(argv[0], argv);
-            PK_OUTPUT(stderr, "Failed to execute make: %s\n", std::strerror(errno));
+            execvp(argv[0], argv.data());
+            PK_OUTPUT(stderr, "Failed to execute %s: %s\n", argv[0], std::strerror(errno));
             _exit(127);
         }
         int status = 0;
         while (waitpid(pid, &status, 0) < 0) {
-            if (errno != EINTR) { PK_FATAL("Failed to wait for make: %s", std::strerror(errno)); }
+            if (errno != EINTR) { PK_FATAL("Failed to wait for %s: %s", argv[0], std::strerror(errno)); }
         }
         if (WIFEXITED(status)) { return WEXITSTATUS(status); }
         if (WIFSIGNALED(status)) { PK_MESSAGE("Build terminated by signal %d", WTERMSIG(status)); }
@@ -812,9 +811,17 @@ int main(int argc, char **argv)
             };
         func_map[export_opts.language](export_opts, sv_pin_result, internal_signal_result, signal_tree_json);
 
+        // Materialize the JSON-derived includes even with --autobuild false. This step uses no EDA tools.
+        if (std::filesystem::is_regular_file(export_opts.target_dir + "/rules/configure_project.py")) {
+            // --autobuild false must not execute code supplied by a custom template tree.
+            auto configure = std::filesystem::absolute(picker::get_template_path() + "/lib/rules/configure_project.py").string();
+            if (run_in_directory(export_opts.target_dir, {"python3", "-B", configure.c_str(), "export"}) != 0)
+                PK_FATAL("Could not configure the exported Ninja project");
+        }
+
         // build the result with make
         if (export_opts.autobuild) {
-            if (run_make(export_opts.target_dir) != 0) {
+            if (run_in_directory(export_opts.target_dir, {"make"}) != 0) {
                 PK_MESSAGE("Build failed");
                 exit(1);
             }
@@ -882,6 +889,10 @@ int main(int argc, char **argv)
 
         // Generate UVM package files
         picker::codegen::generate_uvm_package(package_data, pack_opts, package_name);
+        if (pack_opts.example && std::filesystem::is_regular_file(picker::get_template_path() + "/uvm/configure_uvm.py") &&
+            run_in_directory("uvmpy", {"python3", "configure_uvm.py", "project"}) != 0) {
+            PK_FATAL("Could not configure the exported UVM example");
+        }
 
         PK_MESSAGE("Successfully generated UVM package: %s", package_name.c_str());
         exit(0);
