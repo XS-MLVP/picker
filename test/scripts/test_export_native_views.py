@@ -246,6 +246,8 @@ class NativeViewsTest(unittest.TestCase):
             if rebuild:
                 final=output/"UT_NativeViews/NativeViews.xscfg"
                 first=final.read_bytes()
+                (output/"build/ports.bin").unlink()
+                final.unlink()
                 self.run_command(["ninja", "-C", str(output), "-j4"])
                 self.assertEqual(first,final.read_bytes())
                 self.assertEqual(json.loads(self.run_command([self.picker,"config",str(final),"--section","candidates"])),{})

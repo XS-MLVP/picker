@@ -18,6 +18,7 @@ namespace picker { namespace codegen {
                                  nlohmann::json &data);
 
     bool has_build_config(const std::filesystem::path &rules);
+    void rebuild_port_database(export_opts &opts, const std::filesystem::path &path);
 
     // Build assets are copied verbatim; only source templates and legacy custom templates use Inja.
     void export_template_file(const std::filesystem::path &source, const std::filesystem::path &destination,

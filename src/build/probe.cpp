@@ -54,9 +54,9 @@ static size_t render_offsets(export_opts &opts, const fs::path &db, bool standal
     return codegen::render_md_addr_generator(vars, opts, types, standalone);
 }
 
-size_t generate_offsets(export_opts opts, const fs::path &db, bool standalone)
+size_t generate_offsets(export_opts opts, const fs::path &db, const fs::path &ports)
 {
-    if (standalone) return render_offsets(opts, db, true);
+    if (ports.empty()) return render_offsets(opts, db, true);
     // Generate in a private directory. Keep the timestamps of identical shards so
     // Ninja can reuse their objects, even when the signal database needs refreshing.
     std::string tmp = "build/probe.XXXXXX";
@@ -72,7 +72,7 @@ size_t generate_offsets(export_opts opts, const fs::path &db, bool standalone)
     const fs::path dest(opts.target_dir);
     opts.target_dir = (work.dir / "src").string();
     const auto seed = work.dir / "input.xscfg";
-    fs::copy_file("rules/ports.seed", seed);
+    fs::copy_file(ports, seed);
     size_t count = render_offsets(opts, seed, false);
     write_changed(db, read(seed));
     for (const auto &f : fs::directory_iterator(opts.target_dir))

@@ -27,7 +27,7 @@ Picker 集中生成一个 `build.ninja`。使用 `--autobuild false` 导出后�
 | SWIG、扩展链接、打包或测试的启动命令 | `python/build.ninja` |
 | 测试示例的内容 | `python/example.py` |
 
-导出工程只带所选语言、模拟器和平台的规则。使用 `--rw mem_direct` 时，Picker 读取 Verilator 的根头文件和已有的 trace 源码，为每个 `mem_direct/offsets_*.cpp` 登记独立编译规则。Ninja 链接并运行探针，将偏移写入 `<top>.xscfg`。更换顶层模块、语言、模拟器或信号访问模式时请重新导出，这些选项也会改变源码。
+Picker 只复制所选语言和模拟器的规则。共享库的链接命令在 `rules/compile_link.ninja`。使用 `--rw mem_direct` 时，Picker 读取 Verilator 的根头文件和已有的 trace 源码，为每个 `mem_direct/offsets_*.cpp` 登记独立编译规则。Ninja 链接并运行探针，将偏移写入 `<top>.xscfg`。更换顶层模块、语言、模拟器或信号访问模式时请重新导出，这些选项也会改变源码。
 
 ```sh
 ninja -C build/Adder -j4         # 编译和打包

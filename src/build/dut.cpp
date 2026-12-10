@@ -1,5 +1,6 @@
 #include "ninja.hpp"
 #include "picker.hpp"
+#include "codegen/lib.hpp"
 #include "parser/verilator_trace.hpp"
 #include <fnmatch.h>
 #include <fstream>
@@ -63,7 +64,7 @@ namespace {
         }
         out << variable("export_cxxflags", arguments(compile))
             << variable(needs_order ? "export_ldlibs" : "link_prefix", arguments(link));
-        out << "build user-link-inputs: phony rules/ports.seed" << paths(dependencies) << '\n';
+        out << "build user-link-inputs: phony dut_base.hpp" << paths(dependencies) << '\n';
     }
 
     struct Layout {
@@ -174,6 +175,9 @@ namespace {
     {
         Layout l(o);
         bool ready = phase == "ready", bootstrap = phase == "bootstrap";
+        // Previously exported Ninja projects keep their original port database here.
+        const std::string ports =
+            fs::is_regular_file(directory / "rules/ports.seed") ? "rules/ports.seed" : "build/ports.bin";
         std::ostringstream out;
         Words dirs, delivered, generated;
         out << variable("rtl", value(l.rtl)) << variable("root_header", value(l.header))
@@ -203,6 +207,12 @@ namespace {
         }
         if (l.platform == "darwin" && l.sim == "verilator")
             out << "mac_sim_ldflags = -Wl,-U,__Z15vl_time_stamp64v,-U,__Z13sc_time_stampv\n";
+        if (l.platform == "darwin")
+            out << "origin = @loader_path\nload_model_archive = -Wl,-force_load,$model_archive\n"
+                   "shared_flags = -dynamiclib -Wl,-undefined,dynamic_lookup\nsoname_flag = -Wl,-install_name,@rpath/\n";
+        else
+            out << "origin = '$$ORIGIN'\nload_model_archive = -Wl,--whole-archive $model_archive -Wl,--no-whole-archive\n"
+                   "shared_flags = -shared\nsoname_flag = -Wl,-soname,\n";
         if (l.sim == "gsim") defs.push_back("-DNO_SV_VPI");
         out << variable("model_includes", arguments(inc)) << variable("model_defines", arguments(defs))
             << variable("runtime_objects", arguments(data.runtime_objects))
@@ -215,7 +225,7 @@ namespace {
         if (l.native)
             out << "include rules/offsets.ninja\n";
         else
-            out << "build $signal_database: copy rules/ports.seed\n";
+            out << "build $signal_database: copy " << ports << '\n';
         if (ready) {
             auto copy = [&](const fs::path &src, const fs::path &dst) {
                 out << "build " << path_token(dst) << ": copy " << path_token(src) << '\n';
@@ -268,7 +278,7 @@ namespace {
                 probe.sim                     = l.sim;
                 probe.target_dir              = "mem_direct";
                 const auto seed               = fs::path("build/address-input.seed");
-                auto count                    = generate_offsets(probe, seed, false);
+                auto count                    = generate_offsets(probe, seed, ports);
                 Words sources                 = {"gen_addr.cpp"};
                 for (size_t i = 0; i < count; ++i) sources.push_back("offsets_" + std::to_string(i) + ".cpp");
                 generated = {"build/address-input.seed", "mem_direct/gen_addr.hpp"};
@@ -279,11 +289,10 @@ namespace {
                 for (auto n : {"gen_addr.cpp", "gen_addr.hpp"})
                     dirs.push_back((fs::path(probe.source_dir) / n).string());
             }
-            if (stage != "." && fs::is_regular_file(l.top + ".xscfg")
-                && read(l.top + ".xscfg") == read("rules/ports.seed"))
+            if (stage != "." && fs::is_regular_file(l.top + ".xscfg") && read(l.top + ".xscfg") == read(ports))
                 fs::remove(l.top + ".xscfg");
         }
-        out << "build runtime-files: phony rules/ports.seed" << paths(delivered) << '\n';
+        out << "build runtime-files: phony dut_base.hpp" << paths(delivered) << '\n';
         Words libs;
         for (const auto &s : data.libraries)
             if (!s.starts_with('-') && fs::is_regular_file(s)) libs.push_back(s);
@@ -294,7 +303,7 @@ namespace {
                 << '\n';
         out << "build build.ninja | build/configured" << paths(generated)
             << ": configure build/settings.stamp | $picker_file";
-        if (!bootstrap) out << " $rtl" << (l.native ? " $root_header rules/ports.seed" : "");
+        if (!bootstrap) out << " $rtl " << ports << (l.native ? " $root_header" : "");
         out << "\n  phase = " << (bootstrap ? "tools" : "ready") << '\n';
         if (ready) {
             fs::create_directories("build");
@@ -322,6 +331,14 @@ void export_dut(const export_opts &opts, const std::string &trace, bool aggregat
     std::ostringstream prefix;
     prefix << "# Picker export settings. Edit config.ninja for local overrides.\nninja_required_version = 1.10\n";
     for (auto key : {"top", "sim", "lang", "native", "platform", "copy_sdk"}) prefix << variable(key, o[key]);
+    Words port_args;
+    for (const auto &module : opts.source_module_name_list) port_args.push_back("--module=" + module);
+    for (const auto &param : opts.rtl_param) port_args.push_back("--param=" + param);
+    for (const auto &define : opts.rtl_define) port_args.push_back("--define=" + define);
+    for (const auto &flag : opts.sflag) port_args.push_back("--slang=" + flag);
+    if (!opts.sflag.empty()) port_args.push_back("--cwd=" + fs::current_path().string());
+    if (!opts.internal.empty()) port_args.push_back("--internal=" + fs::absolute(opts.internal).string());
+    prefix << variable("model_id", value(opts.config_model_id)) << variable("port_args", arguments(port_args));
     prefix << variable("picker", arguments({picker})) << variable("picker_file", value(picker))
            << variable("address_templates", arguments({(fs::absolute(opts.source_dir) / "mem_direct").string()}))
            << variable("sdk_root", arguments({sdk})) << variable("sdk_lib", arguments({sdk + "/lib"}))
@@ -349,5 +366,32 @@ void export_dut(const export_opts &opts, const std::string &trace, bool aggregat
 void dut_inputs(const Options &o)
 {
     graph(o, settings_prefix(), o.at("phase"));
+}
+
+void read_ports(const Options &o)
+{
+    export_opts opts{};
+    opts.target_module_name = o.at("top");
+    opts.config_model_id    = o.at("model");
+    opts.sim                = o.at("sim");
+    opts.rw_type            = o.enabled("native") ? SignalAccessType::MEM_DIRECT : SignalAccessType::DPI;
+    const auto output_file  = fs::absolute(o.at("out"));
+    if (opts.sim == "gsim")
+        opts.file = {fs::absolute(opts.target_module_name + ".fir").string()};
+    else
+        opts.filelists = {fs::absolute("filelist.f").string()};
+
+    std::string cwd;
+    CLI::App args;
+    args.add_option("--module", opts.source_module_name_list);
+    args.add_option("--param", opts.rtl_param);
+    args.add_option("--define", opts.rtl_define);
+    args.add_option("--slang", opts.sflag);
+    args.add_option("--internal", opts.internal);
+    args.add_option("--cwd", cwd);
+    Words flags(o.positional.rbegin(), o.positional.rend());
+    args.parse(flags);
+    if (!cwd.empty() && fs::is_directory(cwd)) fs::current_path(cwd);
+    codegen::rebuild_port_database(opts, output_file);
 }
 } // namespace picker::build

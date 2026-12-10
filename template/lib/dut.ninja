@@ -8,10 +8,16 @@ native_dir = $package_dir
 signal_database = $package_dir/$top.xscfg
 coverage_dir = $package_dir
 
-include rules/platform/$platform.ninja
 include rules/simulators/$sim.ninja
 binding_runtime_flags = $sdk_link -Wl,-rpath,$origin $sdk_rpath -Wl,-rpath,$origin/xspcomm $vendor_binding_flags -ldl
 include $lang/build.ninja
+
+# Export already read the ports. Recover the same input from RTL after cleaning build/.
+rule read_ports
+  command = $picker inputs ports top=$top sim=$sim native=$native model=$model_id out=$out -- $port_args
+  generator = 1
+  description = Read $top ports
+build build/ports.bin: read_ports
 
 # Only options that change file discovery belong here. Compile and link flags
 # are tracked by their own commands and need no manifest regeneration.

@@ -216,7 +216,7 @@ int inputs(const Words &args)
 {
     if (args.empty() || args.front() == "--help") {
         std::puts(
-            "picker inputs {dut|probe|uvm|rtl-deps|archive-deps|verilator-version} [name=value ...] [-- compiler ...]\nUsed by the build.ninja of an exported project.");
+            "picker inputs {dut|ports|probe|uvm|rtl-deps|archive-deps|verilator-version} [name=value ...] [-- arguments ...]\nUsed by the build.ninja of an exported project.");
         return args.empty() ? 1 : 0;
     }
     Options opts;
@@ -231,6 +231,8 @@ int inputs(const Words &args)
     }
     if (args[0] == "dut")
         dut_inputs(opts);
+    else if (args[0] == "ports")
+        read_ports(opts);
     else if (args[0] == "probe")
         probe_inputs(opts);
     else if (args[0] == "uvm")

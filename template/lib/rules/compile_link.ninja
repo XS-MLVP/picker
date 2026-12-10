@@ -11,6 +11,10 @@ rule archive
   rspfile = $out.rsp
   rspfile_content = $in
   description = AR $out
+link_prefix = $link_prefix $platform_ldflags $mac_sim_ldflags
+rule shared
+  command = $cxx $shared_flags $soname_flag"$$(basename $out)" $link_prefix $ldflags -o $out $in $libs $export_ldlibs $ldlibs
+  description = LINK $out
 rule link
   command = $cxx $link_prefix $ldflags -o $out $in $libs $export_ldlibs $ldlibs
   description = LINK $out

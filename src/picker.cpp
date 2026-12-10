@@ -32,7 +32,8 @@
 picker::main_opts main_opts;
 picker::export_opts export_opts;
 picker::pack_opts pack_opts;
-char *picker::lib_random_hash;
+static char empty_dpi_hash[] = ""; // Reading port metadata does not emit DPI functions.
+char *picker::lib_random_hash = empty_dpi_hash;
 std::map<std::string, std::string> lang_lib_map  = {{"cpp", "lib"},
                                                     {"java", "java/xspcomm-java.jar"},
                                                     {"scala", "scala/xspcomm-scala.jar"},
@@ -725,7 +726,7 @@ int main(int argc, char **argv)
                 PK_FATAL("Address export requires a generated header and --sname");
             const auto db = std::filesystem::path(export_opts.target_dir).parent_path() /
                             (export_opts.source_module_name_list.front() + ".xscfg");
-            try { picker::build::generate_offsets(export_opts, db, true); }
+            try { picker::build::generate_offsets(export_opts, db); }
             catch (const std::exception &e) { PK_FATAL("%s", e.what()); }
             return 0;
         }

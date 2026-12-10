@@ -42,6 +42,7 @@ void export_uvm(const fs::path &directory, const std::string &package, const std
                 const Words &transactions);
 int inputs(const Words &args);
 void dut_inputs(const Options &options);
+void read_ports(const Options &options);
 void probe_inputs(const Options &options);
 void uvm_inputs(const Options &options);
 void rtl_deps(const Options &options);
@@ -56,5 +57,5 @@ void append_probe(std::ostream &graph, const fs::path &dir, const fs::path &head
                   const std::string &link_rule, const std::string &link_deps, const Options &opts);
 
 // The same parser serves `picker export HEADER` and the exported DUT build.
-size_t generate_offsets(export_opts opts, const fs::path &database, bool standalone);
+size_t generate_offsets(export_opts opts, const fs::path &database, const fs::path &ports = {});
 } // namespace picker::build

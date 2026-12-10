@@ -27,7 +27,7 @@ Picker generates one `build.ninja`. With `--autobuild false` you can run `ninja 
 | SWIG, extension linking, packaging or the test command | `python/build.ninja` |
 | What the example tests | `python/example.py` |
 
-The export contains rules for the selected language, simulator and platform. With `--rw mem_direct`, Picker reads Verilator's root header and available trace sources. Each generated `mem_direct/offsets_*.cpp` has its own compile edge. The probe links these objects and runs to populate `<top>.xscfg`. Re-export when changing the top module, language, simulator or signal-access mode because these choices also affect the sources.
+Picker copies the rules for the selected language and simulator. The shared-library link command is in `rules/compile_link.ninja`. With `--rw mem_direct`, Picker reads Verilator's root header and available trace sources. Each generated `mem_direct/offsets_*.cpp` has its own compile edge. The probe links these objects and runs to populate `<top>.xscfg`. Re-export when changing the top module, language, simulator or signal-access mode because these choices also affect the sources.
 
 ```sh
 ninja -C build/Adder -j4         # build and package

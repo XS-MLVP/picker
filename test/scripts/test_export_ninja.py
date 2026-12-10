@@ -34,11 +34,13 @@ class NinjaExport(unittest.TestCase):
         header = self.base / 'delta.svh'
         header.write_text('`define DELTA 1\n')
         rtl = self.base / 'Sum.sv'
-        rtl.write_text('`include "delta.svh"\nmodule Sum(input logic [7:0] a, output logic [7:0] b);\n'
+        rtl.write_text('`include "delta.svh"\nmodule Sum #(parameter W=4) '
+                       '(input logic [W-1:0] a, output logic [`OUT_WIDTH-1:0] b);\n'
                        'assign b = a + `DELTA; endmodule\n')
         (self.base / 'files.f').write_text('+incdir+.\nSum.sv\n')
         self.command([PICKER, 'export', '--fs', self.base / 'files.f', '--sname', 'Sum', '--tdir', self.project,
-                      '--sdir', ROOT / 'template', '--lang', 'python', '-j', '2'], self.base)
+                      '--sdir', ROOT / 'template', '--lang', 'python', '-j', '2',
+                      '--rtl-param', 'W=8', '--rtl-define', 'OUT_WIDTH=8'], self.base)
         self.simulate(8)
         manifest = (self.project / 'build.ninja').read_text()
         self.assertIn('include dut.ninja', manifest)
@@ -52,7 +54,8 @@ class NinjaExport(unittest.TestCase):
         self.assertFalse(list(self.project.rglob('*.json')))
         self.assertFalse((self.project / 'rules/offsets.ninja').exists())
         self.assertEqual([p.name for p in (self.project / 'rules/simulators').iterdir()], ['verilator.ninja'])
-        self.assertEqual(len(list((self.project / 'rules/platform').glob('*.ninja'))), 1)
+        self.assertFalse((self.project / 'rules/platform').exists())
+        self.assertTrue(all(p.suffix == '.ninja' for p in (self.project / 'rules').rglob('*') if p.is_file()))
         self.assertFalse((self.project / 'pli.tab').exists())
         self.assertFalse((self.project / 'coverage').exists())
         self.assertIn('no work to do', self.command(['ninja', '-j2']))
@@ -92,7 +95,11 @@ class NinjaExport(unittest.TestCase):
         self.command(['ninja', '-j2', 'test'], success=False)
         self.command(['ninja', '-t', 'clean'])
         self.assertTrue(config.is_file())
+        ports = self.project / 'build/ports.bin'
+        expected = ports.read_bytes()
+        ports.unlink()
         self.command(['ninja', '-j2'])
+        self.assertEqual(expected, ports.read_bytes())
         self.simulate(12)
         self.assertEqual(manifest, (self.project / 'build.ninja').read_text())
 
@@ -165,6 +172,14 @@ sidecar = Path(str(lib) + suffix); sidecar.mkdir(exist_ok=True)
         self.assertTrue(shards[1].is_file())
         self.assertEqual(before[shards[0].with_suffix('.o')], shards[0].with_suffix('.o').stat().st_mtime_ns)
 
+        database = self.project / 'Many.xscfg'
+        expected = database.read_bytes()
+        database.unlink()
+        shutil.rmtree(self.project / 'build')
+        self.assertIn('Read Many ports', self.command(['ninja', '-j3', 'compile']))
+        self.assertEqual(database.read_bytes(), expected)
+        self.assertIn('no work to do', self.command(['ninja', 'compile']))
+
     def test_gsim_generated_sources(self):
         fir = self.base / 'Sum.fir'
         fir.write_text('circuit Sum :\n  module Sum :\n    input a : UInt<8>\n    output b : UInt<8>\n    b <= a\n')
@@ -182,6 +197,9 @@ sidecar = Path(str(lib) + suffix); sidecar.mkdir(exist_ok=True)
         old_rules = Path('rules/language_binding_and_packaging.ninja')
         (templates / 'lib' / old_rules).write_text('## include "selected_language_binding"\n')
         (templates / 'lib/rules/toolchain_and_make_overrides.ninja').write_text('obsolete\n')
+        platform = templates / 'lib/rules/platform'
+        platform.mkdir(exist_ok=True)
+        (platform / 'elf.ninja').write_text('obsolete\n')
         (templates / 'python/build_inputs.json').write_text('obsolete\n')
         self.command([PICKER, 'export', fir, '--sim', 'gsim', '--rw', 'mem_direct', '--sname', 'Sum',
                       '--sdir', templates, '--tdir', self.project, '--autobuild', 'false'], self.base)
@@ -189,6 +207,8 @@ sidecar = Path(str(lib) + suffix); sidecar.mkdir(exist_ok=True)
         self.assertEqual(binding_rules, (templates / 'python/build.ninja').read_text())
         self.assertFalse((self.project / 'python/inputs.json').exists())
         self.assertFalse((self.project / 'rules/configure.py').exists())
+        self.assertFalse((self.project / 'rules/platform').exists())
+        self.assertFalse((self.project / 'rules/ports.seed').exists())
         self.assertIn('swig -c++', binding_rules)
         self.assertFalse((self.project / old_rules).exists())
         self.assertFalse((self.project / 'rules/toolchain_and_make_overrides.ninja').exists())
@@ -219,7 +239,11 @@ cp "$(dirname "$0")"/Sum.h "$(dirname "$0")"/Sum.cpp _SRC/
         tool.chmod(0o755)
         with (self.project / 'config.ninja').open('a') as config:
             config.write(f'\nsimulator = {tool}\n')
-        self.command(['ninja', '-j2'])
+        ports = self.project / 'build/ports.bin'
+        expected = ports.read_bytes()
+        ports.unlink()
+        self.assertIn('Read Sum ports', self.command(['ninja', '-j2']))
+        self.assertEqual(expected, ports.read_bytes())
         self.assertIn('mem_direct/offsets_0.o', self.command(['ninja', '-t', 'query', 'mem_direct/export.bin']))
         self.assertIn('Custom address template', (self.project / 'mem_direct/gen_addr.hpp').read_text())
         self.simulate(8)
