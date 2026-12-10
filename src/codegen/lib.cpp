@@ -112,6 +112,7 @@ namespace picker { namespace codegen {
         // Render all files in src_dir to dst_dir
         for (const auto &entry : std::filesystem::directory_iterator(src_dir)) {
             if (skip_files.contains(entry.path())) continue;
+            if (config_build && entry.path().filename() == "__pycache__") continue;
             if (entry.is_regular_file()) {
                 const auto src_filename = entry.path().filename().string();
                 // In-place installs can leave templates removed by the new
@@ -120,7 +121,8 @@ namespace picker { namespace codegen {
                 if (data.is_object() && data.value(tags::single_config_database, false) &&
                     (src_filename == "signals.json" || src_filename == "native_layouts.json")) continue;
                 const bool build_asset = config_build && (entry.path().extension() == ".ninja" ||
-                    src_filename == "Makefile" || src_filename == "build_inputs.json" || src_dir.filename() == "rules");
+                    src_filename == "Makefile" || src_filename == "inputs.json" || src_filename == "build_inputs.json" ||
+                    src_dir.filename() == "rules");
                 export_template_file(entry.path(), dst_dir / src_filename, data, env, build_asset);
             } else if (entry.is_directory()) {
                 render_directory(entry.path(), dst_dir / entry.path().filename(), data, env, skip_files, config_build);
@@ -133,12 +135,35 @@ namespace picker { namespace codegen {
         render_directory(src_dir, dst_dir, data, env);
     }
 
+    bool has_build_config(const std::filesystem::path &rules)
+    {
+        return std::filesystem::is_regular_file(rules / "configure.py") ||
+               std::filesystem::is_regular_file(rules / "configure_project.py");
+    }
+
     void export_language_package(const std::filesystem::path &source, const std::filesystem::path &destination,
                                  nlohmann::json &data)
     {
         inja::Environment env;
-        const bool config_build = std::filesystem::is_regular_file(source.parent_path() / "lib/rules/configure_project.py");
-        render_directory(source, destination, data, env, {}, config_build);
+        const auto rules = source.parent_path() / "lib/rules";
+        const bool config_build = has_build_config(rules);
+        std::set<std::filesystem::path> skip;
+        const bool current_layout = std::filesystem::is_regular_file(rules / "configure.py");
+        if (config_build) skip = {source / "inputs.json", source / "build_inputs.json"};
+        if (current_layout) {
+            skip.insert(source / "cmake");
+            if (std::filesystem::is_regular_file(source / "CMakeLists.txt"))
+                skip.insert({source / "CMakeLists.txt", source / "Makefile"});
+        }
+        render_directory(source, destination, data, env, skip, config_build);
+        if (config_build) {
+            // Accept a custom language package written for either naming convention.
+            const auto name = current_layout ? "inputs.json" : "build_inputs.json";
+            auto inputs = source / name;
+            if (!std::filesystem::is_regular_file(inputs))
+                inputs = source / (current_layout ? "build_inputs.json" : "inputs.json");
+            std::filesystem::copy_file(inputs, destination / name);
+        }
     }
 
     static std::string quote_entry(const std::string &entry)
@@ -717,10 +742,12 @@ namespace picker { namespace codegen {
         const auto model_id = identity.str();
         opts.config_model_id = model_id;
         data[tags::config_model_id] = model_id;
-        const bool config_build = std::filesystem::is_regular_file(src_dir + "/rules/configure_project.py");
+        const std::filesystem::path lib_dir(src_dir);
+        const auto rules = lib_dir / "rules";
+        const bool config_build = has_build_config(rules);
         const bool ninja_build = config_build || (std::filesystem::is_regular_file(src_dir + "/build.ninja") &&
                                                   std::filesystem::is_regular_file(src_dir + "/rules/project.json"));
-        std::set<std::filesystem::path> obsolete;
+        std::set<std::filesystem::path> skip;
         if (ninja_build) {
             std::string error;
             data[tags::xspcomm_include] = get_xcomm_lib("include", error);
@@ -728,16 +755,31 @@ namespace picker { namespace codegen {
             data[tags::copy_xspcomm_lib] = opts.cp_lib;
             if (std::filesystem::is_regular_file(opts.source_dir + "/" + opts.language + "/build.ninja")) {
                 // An in-place installation can leave this obsolete template on disk.
-                obsolete.insert(std::filesystem::path(src_dir) / "rules/language_binding_and_packaging.ninja");
+                skip.insert(rules / "language_binding_and_packaging.ninja");
             } else {
                 configure_legacy_binding(opts, data, env);
             }
         }
         if (config_build) {
-            obsolete.insert(std::filesystem::path(src_dir) / "build.ninja");
-            obsolete.insert(std::filesystem::path(src_dir) / "rules/project.json");
+            skip.insert(lib_dir / "build.ninja");
+            skip.insert(rules / "project.json");
         }
-        render_directory(src_dir, dst_dir, data, env, obsolete, config_build);
+        if (std::filesystem::is_regular_file(rules / "configure.py")) {
+            // Old files may still exist after installing over an earlier release.
+            for (const char *name : {"configure_project.py", "discover_build_inputs.py", "compile_and_link_rules.ninja",
+                                     "toolchain_and_make_overrides.ninja", "discovered_sources_and_sdk_files.ninja",
+                                     "native_signal_addresses.ninja"}) skip.insert(rules / name);
+            for (const char *name : {"CMakeLists.txt", "cmake", "mk"}) skip.insert(lib_dir / name);
+
+            for (const std::string sim : {"verilator", "vcs", "uvs", "gsim"}) {
+                if (sim != opts.sim) skip.insert(rules / "simulators" / (sim + ".ninja"));
+            }
+            skip.insert(rules / "platform" / (get_shared_lib_suffix() == "dylib" ? "elf.ninja" : "darwin.ninja"));
+            if (opts.rw_type != SignalAccessType::MEM_DIRECT) skip.insert(rules / "offsets.ninja");
+            if (opts.sim != "vcs") skip.insert(lib_dir / "coverage");
+            if (opts.sim != "vcs" && opts.sim != "uvs") skip.insert(lib_dir / "pli.tab");
+        }
+        render_directory(src_dir, dst_dir, data, env, skip, config_build);
         if (config_build) {
             const nlohmann::json project = {
                 {"top", dst_module_name}, {"lang", opts.language}, {"sim", opts.sim},

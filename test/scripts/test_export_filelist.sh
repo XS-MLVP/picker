@@ -49,7 +49,9 @@ env PATH="/usr/bin:/bin" "${PICKER_BIN}" export \
 test -d "${OUT_DIR}"
 test -f "${OUT_DIR}/build.ninja"
 test -d "${OUT_DIR}/python"
-grep -Fxq 'NPROC ?= 3' "${OUT_DIR}/Makefile"
+# Check the job limit that reaches Ninja, regardless of where Make reads it.
+env -u MAKEFLAGS -u GNUMAKEFLAGS -u MFLAGS -u NPROC \
+  make --no-print-directory -C "${OUT_DIR}" -n NINJA=ninja release | grep -Fx 'ninja -j3 release'
 
 SPACE_OUT_DIR="${TMP_DIR}/out/path with spaces"
 blue "[export-filelist] Rejecting a Verilator output path containing spaces"

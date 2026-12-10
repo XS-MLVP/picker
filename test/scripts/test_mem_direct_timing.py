@@ -92,7 +92,7 @@ class MemDirectTimingTest(unittest.TestCase):
             (source / "gen_addr.hpp").write_text("")
             header = model / "VProbe___024root.h"
             header.write_text("")
-            shards = [f"gen_addr_sub_{i}" for i in range(64)]
+            shards = [f"offsets_{i}" for i in range(64)]
             for shard in shards:
                 (source / f"{shard}.cpp").touch()
             objects = [f"{shard}.o" for shard in shards]
@@ -139,7 +139,7 @@ class MemDirectTimingTest(unittest.TestCase):
             layout = model / "layout.hpp"
             layout.write_text("inline constexpr int model_value = 1;\n")
             (source / "gen_addr.cpp").write_text("int model_offset();\nint main() { return model_offset(); }\n")
-            shard = source / "gen_addr_sub_0.cpp"
+            shard = source / "offsets_0.cpp"
             shard.write_text(
                 '#include "gen_addr.hpp"\nint model_offset() { return model_value + OFFSET; }\n')
             model_object = model / "model.o"
@@ -167,7 +167,7 @@ class MemDirectTimingTest(unittest.TestCase):
 
             check_uses_pch(build(3))
             check_output(4)
-            self.assertNotIn("-c gen_addr", build(3, pch="auto").stdout)
+            self.assertNotIn(" -c ", build(3, pch="auto").stdout)
             shard.write_text(shard.read_text() + "\n")
             cached_build = build(3, pch="auto")
             self.assertNotIn("-x c++-header", cached_build.stdout)
@@ -181,13 +181,13 @@ class MemDirectTimingTest(unittest.TestCase):
             self.assertNotIn(include_flags, disabled_build.stdout)
             check_output(8)
             layout.write_text("inline constexpr int model_value = 3;\n")
-            self.assertIn("-c gen_addr_sub_0.cpp", build(6, pch="0").stdout)
+            self.assertIn("-c offsets_0.cpp", build(6, pch="0").stdout)
             check_output(9)
 
             archive.touch()
             relink = build(6, pch="0")
             self.assertIn("-o export.bin", relink.stdout)
-            self.assertNotIn("-c gen_addr", relink.stdout)
+            self.assertNotIn(" -c ", relink.stdout)
 
 
 if __name__ == "__main__":

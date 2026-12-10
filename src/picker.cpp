@@ -812,9 +812,10 @@ int main(int argc, char **argv)
         func_map[export_opts.language](export_opts, sv_pin_result, internal_signal_result, signal_tree_json);
 
         // Materialize the JSON-derived includes even with --autobuild false. This step uses no EDA tools.
-        if (std::filesystem::is_regular_file(export_opts.target_dir + "/rules/configure_project.py")) {
+        if (picker::codegen::has_build_config(std::filesystem::path(export_opts.target_dir) / "rules")) {
             // --autobuild false must not execute code supplied by a custom template tree.
-            auto configure = std::filesystem::absolute(picker::get_template_path() + "/lib/rules/configure_project.py").string();
+            const auto rules = std::filesystem::absolute(picker::get_template_path()) / "lib/rules";
+            const auto configure = rules / "configure.py";
             if (run_in_directory(export_opts.target_dir, {"python3", "-B", configure.c_str(), "export"}) != 0)
                 PK_FATAL("Could not configure the exported Ninja project");
         }

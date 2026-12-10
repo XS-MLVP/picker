@@ -512,7 +512,7 @@ struct SLayout {
                 database=base/"Layout.xscfg"
                 self.run_command([str(executable),str(database)])
                 config=json.loads(self.run_command([self.picker,"config",str(database),"--section","variables"]).stdout)
-                self.assertIn('register_scalar_variable("scalar",', (output / "gen_addr_sub_0.cpp").read_text())
+                self.assertIn('register_scalar_variable("scalar",', (output / "offsets_0.cpp").read_text())
                 arrays=[v for v in config.values() if v.get("array_dimensions")==[2,3]]
                 self.assertTrue(arrays)
                 self.assertTrue(any(v["array_strides"]==([40,12] if simulator=="verilator" else [12,4]) for v in arrays))
@@ -533,8 +533,8 @@ struct SLayout {
                 "--sdir", str(self.root / "template/mem_direct"), "--tdir", str(output),
                 "--sim", "verilator", "--autobuild", "false",
             ])
-            shards = sorted(output.glob("gen_addr_sub_*.cpp"))
-            self.assertEqual([shard.name for shard in shards], ["gen_addr_sub_0.cpp", "gen_addr_sub_1.cpp"])
+            shards = sorted(output.glob("offsets_*.cpp"))
+            self.assertEqual([shard.name for shard in shards], ["offsets_0.cpp", "offsets_1.cpp"])
             for shard, expected in zip(shards, (5000, 251)):
                 with self.subTest(shard=shard.name):
                     bodies = re.findall(r"\(BaseType &base\)\s*\{(.*?)^\}", shard.read_text(),

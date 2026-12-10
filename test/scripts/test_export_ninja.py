@@ -47,9 +47,14 @@ class NinjaExport(unittest.TestCase):
         self.assertEqual(binding, (ROOT / 'template/python/build.ninja').read_text())
         self.assertIn('swig -c++ -python -interface _UT_Sum', self.command(['ninja', '-t', 'commands', '_UT_Sum.so']))
         self.assertIn('libUTSum.so', self.command(['ninja', '-t', 'query', 'binding-libs']))
-        source_list = self.project / 'rules/discovered_sources_and_sdk_files.ninja'
+        source_list = self.project / 'rules/inputs.ninja'
         self.assertIn('VSum.cpp', source_list.read_text())
         self.assertFalse((self.project / 'rules/native.py').exists())
+        self.assertFalse((self.project / 'rules/offsets.ninja').exists())
+        self.assertEqual([p.name for p in (self.project / 'rules/simulators').iterdir()], ['verilator.ninja'])
+        self.assertEqual(len(list((self.project / 'rules/platform').glob('*.ninja'))), 1)
+        self.assertFalse((self.project / 'pli.tab').exists())
+        self.assertFalse((self.project / 'coverage').exists())
         self.assertIn('no work to do', self.command(['ninja', '-j2']))
         wrapper = self.project / 'build/binding/wrapper.o'
         compiled = wrapper.stat().st_mtime_ns
@@ -135,7 +140,7 @@ sidecar = Path(str(lib) + suffix); sidecar.mkdir(exist_ok=True)
                 self.assertIn('-cm_dir' if simulator == 'vcs' else '-covdir', args)
                 sim_rules = Path('rules/simulators') / (simulator + '.ninja')
                 self.assertEqual((self.project / sim_rules).read_bytes(), (ROOT / 'template/lib' / sim_rules).read_bytes())
-                files = (self.project / 'rules/discovered_sources_and_sdk_files.ninja').read_text()
+                files = (self.project / 'rules/inputs.ninja').read_text()
                 self.assertIn('libDPIAdder.so' + ('.daidir' if simulator == 'vcs' else '.db') + '/design', files)
                 if simulator == 'vcs':
                     self.assertIn('coverage/coverage', files)
@@ -151,20 +156,24 @@ sidecar = Path(str(lib) + suffix); sidecar.mkdir(exist_ok=True)
         with (templates / 'python/build.ninja').open('a') as binding:
             binding.write('\n## Ordinary Ninja comment with literal {{braces}} and {% text %}\n')
         # Configuration-only export must neither render a build script nor execute a user-supplied copy.
-        configure = templates / 'lib/rules/configure_project.py'
+        configure = templates / 'lib/rules/configure.py'
         configure.write_text(configure.read_text() + '\nif __name__ == "__main__" and sys.argv[1:] == ["export"]:\n'
                              '    raise SystemExit("custom build script executed during export")\n')
         # An in-place install can leave an obsolete combined template on disk.
         old_rules = Path('rules/language_binding_and_packaging.ninja')
         (templates / 'lib' / old_rules).write_text('## include "selected_language_binding"\n')
+        (templates / 'lib/rules/toolchain_and_make_overrides.ninja').write_text('obsolete\n')
+        (templates / 'python/build_inputs.json').write_text('obsolete\n')
         self.command([PICKER, 'export', fir, '--sim', 'gsim', '--rw', 'mem_direct', '--sname', 'Sum',
                       '--sdir', templates, '--tdir', self.project, '--autobuild', 'false'], self.base)
         binding_rules = (self.project / 'python/build.ninja').read_text()
         self.assertEqual(binding_rules, (templates / 'python/build.ninja').read_text())
-        self.assertEqual((self.project / 'python/build_inputs.json').read_text(),
-                         (templates / 'python/build_inputs.json').read_text())
+        self.assertEqual((self.project / 'python/inputs.json').read_bytes(),
+                         (templates / 'python/inputs.json').read_bytes())
         self.assertIn('swig -c++', binding_rules)
         self.assertFalse((self.project / old_rules).exists())
+        self.assertFalse((self.project / 'rules/toolchain_and_make_overrides.ninja').exists())
+        self.assertFalse((self.project / 'python/build_inputs.json').exists())
         # Exercise the GSIM adapter and native offset packaging against a small
         # fixture in the same generated C++ format used by the layout tests.
         header = self.base / 'Sum.h'

@@ -11,12 +11,12 @@ After following [installation](../guides/installation.md) in a source checkout, 
 | `src/codegen/` | Convert parsed data into template inputs |
 | `include/codegen/render_tags.hpp` | The only place template variables are declared |
 | `template/lib/` | Simulator wrappers and build configuration |
-| `template/<language>/` | One language package with its interface, example, `build.ninja` and `build_inputs.json`. Edit `template/python/build.ninja`, for example, to change how the Python extension is linked or tested. |
+| `template/<language>/` | One language package with its interface, example, `build.ninja` and `inputs.json`. Edit `template/python/build.ninja`, for example, to change how the Python extension is linked or tested. |
 | `test/` | Unit, export integration, and release script tests |
 | `example/` | Runnable designs and tests |
 | `doc/zh/`, `doc/en/` | Chinese and English documentation |
 
-To change generated source code, edit its template and export an example. Build files are different: write commands in ordinary Ninja, put package inputs in literal JSON, and keep comments with the rules they explain. `rules/configure_project.py` reads export settings and selects the rule files; no build file needs an Inja tag. Libraries under `dependence/` are maintained separately; commit dependency changes in their own repositories.
+To change generated source code, edit its template and export an example. Write build commands in ordinary Ninja and declare package inputs in JSON. `rules/configure.py` reads the export settings; `rules/compile_link.ninja` holds the compiler and linker commands. Libraries under `dependence/` are maintained separately; commit dependency changes in their own repositories.
 
 ## Template variables
 

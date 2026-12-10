@@ -7,15 +7,15 @@ coverage_enabled = 0
 configure_step = discover
 discovery_depfile = build/discover.d
 include config.ninja
-include rules/compile_and_link_rules.ninja
-include rules/toolchain_and_make_overrides.ninja
+include rules/compile_link.ninja
+include rules/toolchain.ninja
 
 # Snapshot the configured compiler before a platform-specific toolchain override.
 configured_cxx = $cxx
 sim_path = $simulator_dir:"$$PATH"
 sdk_link = -L$sdk_lib -lxspcomm
 sdk_rpath = -Wl,-rpath,$sdk_lib
-include rules/discovered_sources_and_sdk_files.ninja
+include rules/inputs.ninja
 
 # Language packages may place these inside a JAR or a GOPATH instead.
 native_dir = $package_dir
@@ -23,7 +23,7 @@ signal_database = $package_dir/$top.xscfg
 coverage_dir = $package_dir
 
 rule configure
-  command = $python rules/discover_build_inputs.py $configure_step "$package_dir" "$native_dir" $
+  command = $python rules/find_inputs.py $configure_step "$package_dir" "$native_dir" $
       "$coverage_enabled" "$coverage_dir" $probe_settings $prefer_brew $configured_cxx
   depfile = $discovery_depfile
   generator = 1

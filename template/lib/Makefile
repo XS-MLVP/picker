@@ -3,7 +3,7 @@
 
 NINJA ?= ninja
 PYTHON ?= python3
-NPROC ?= $(shell $(PYTHON) rules/configure_project.py jobs)
+NPROC ?= $(shell $(PYTHON) rules/configure.py jobs)
 jobs = $(or $(patsubst -j%,%,$(lastword $(filter -j%,$(MAKEFLAGS)))),$(NPROC))
 
 .DEFAULT_GOAL := all
@@ -14,10 +14,10 @@ jobs = $(or $(patsubst -j%,%,$(lastword $(filter -j%,$(MAKEFLAGS)))),$(NPROC))
 all: release
 # Pass Make settings and the job limit to Ninja.
 release compile test coverage:
-	@PICKER_JOBS="$(jobs)" $(PYTHON) rules/discover_build_inputs.py settings
+	@PICKER_JOBS="$(jobs)" $(PYTHON) rules/find_inputs.py settings
 	@$(NINJA) $(if $(jobs),-j$(jobs)) $@
 
 clean:
-	@printf '# rules/discover_build_inputs.py lists model sources, address probes and SDK files here on first build.\n' > rules/discovered_sources_and_sdk_files.ninja
+	@printf '# find_inputs.py lists the model sources, offset probes and SDK files here on first build.\n' > rules/inputs.ninja
 	@rm -rf build
-	@rm -f mem_direct/gen_addr*.o mem_direct/gen_addr_pch.hpp.gch mem_direct/gen_addr_pch.hpp.pch mem_direct/export.bin
+	@rm -f mem_direct/gen_addr.o mem_direct/offsets_*.o mem_direct/gen_addr_pch.hpp.gch mem_direct/gen_addr_pch.hpp.pch mem_direct/export.bin

@@ -114,7 +114,8 @@ namespace picker { namespace codegen {
         }
     }
 
-    static void write_offset_files(const std::vector<std::vector<std::string>> &offset_files, const std::string &dst_dir)
+    static void write_offset_files(const std::vector<std::vector<std::string>> &offset_files, const std::string &dst_dir,
+                                   const std::string &prefix)
     {
         // Each file is emitted directly: a two-pass regex/inja expansion made
         // the generated function name impossible to follow from the template.
@@ -122,7 +123,7 @@ namespace picker { namespace codegen {
         // contains nested braces such as {{".field", 1, ...}} for struct
         // layouts, which inja would otherwise parse as a template expression.
         for (size_t i = 0; i < offset_files.size(); ++i) {
-            const auto path = dst_dir + "/gen_addr_sub_" + std::to_string(i) + ".cpp";
+            const auto path = dst_dir + "/" + prefix + std::to_string(i) + ".cpp";
             std::string source = "#include \"gen_addr.hpp\"\n\n";
             std::string calls;
             const auto &chunks = offset_files[i];
@@ -164,7 +165,7 @@ namespace picker { namespace codegen {
         data[tags::simulator]       = opts.sim;
         for (auto name : {"gen_addr.hpp", "gen_addr.cpp"})
             export_template_file(source / name, std::filesystem::path(dst_dir) / name, data, env);
-        const bool config_build = std::filesystem::is_regular_file(rules / "configure_project.py");
+        const bool config_build = has_build_config(rules);
         export_template_file(source / "Makefile", dst_dir + "/Makefile", data, env, config_build);
         if (std::filesystem::exists(source / "standalone.py")) {
             for (auto name : {"standalone.py", "native.py", "build.ninja", "sources.ninja"})
@@ -175,7 +176,8 @@ namespace picker { namespace codegen {
             write_file(dst_dir + "/probe.json", config.dump(2) + "\n");
         }
         // After rendering: these files are final C++, not templates.
-        write_offset_files(offset_files, dst_dir);
+        const auto prefix = std::filesystem::is_regular_file(rules / "configure.py") ? "offsets_" : "gen_addr_sub_";
+        write_offset_files(offset_files, dst_dir, prefix);
     }
 
 }}; // namespace picker::codegen

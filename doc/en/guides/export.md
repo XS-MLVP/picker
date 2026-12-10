@@ -18,17 +18,17 @@ To use a different Python package name, such as `Arithmetic`, add `--tname Arith
 
 ### Incremental builds
 
-Picker renders the DUT sources and writes the export settings to `rules/project.json`. The language's `build_inputs.json` is plain JSON, and its `build.ninja` is ordinary Ninja; both are copied verbatim. Python reads the configuration to produce the top-level `build.ninja` even with `--autobuild false`. No simulator is needed for this step.
+Picker renders the DUT sources and writes the export settings to `rules/project.json`. The language's `inputs.json` is plain JSON, and its `build.ninja` is ordinary Ninja; both are copied verbatim. Python reads the configuration to produce the top-level `build.ninja` even with `--autobuild false`. No simulator is needed for this step.
 
 | What to change in a Python export | File |
 | --- | --- |
 | Export settings and default Make job count (`jobs`, `cflags`, `vflags`, `copy_sdk`) | `rules/project.json` |
 | Compiler, linker and optimization overrides (`cxx`, `ldlibs`, `opt_fast`, etc.) | `config.ninja` |
-| Which SDK files the Python package needs | `python/build_inputs.json` |
+| Which SDK files the Python package needs | `python/inputs.json` |
 | SWIG, extension linking, packaging or the test command | `python/build.ninja` |
 | What the example tests | `python/example.py` |
 
-The entry manifest includes the selected simulator (e.g. `rules/simulators/verilator.ninja`) and language package. After translation, `rules/discovered_sources_and_sdk_files.ninja` lists model sources, address probes and SDK copies. Re-export to change the top module, language, simulator or signal-access mode: these choices also affect the generated sources.
+The export contains the rules for the selected simulator (e.g. `rules/simulators/verilator.ninja`) and platform. For `mem_direct`, `rules/offsets.ninja` builds the signal offset database. After translation, `rules/inputs.ninja` lists model sources, probe objects and SDK copies. Re-export to change the top module, language, simulator or signal-access mode: these choices also affect the generated sources.
 
 ```sh
 make -C build/Adder -j4          # build and package with one job budget

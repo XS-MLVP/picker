@@ -9,8 +9,20 @@ import sys
 from common import arguments, load, paths, write
 
 
-def configure(cfg, package):
+def configure(cfg, package=None):
     top, sim, lang = cfg['top'], cfg['sim'], cfg['lang']
+    # Bootstrap older --sdir trees with the installed reader, without running their scripts.
+    names = {} if Path('rules/configure.py').is_file() else {
+        'configure.py': 'configure_project.py', 'find_inputs.py': 'discover_build_inputs.py',
+        'inputs.json': 'build_inputs.json', 'inputs.ninja': 'discovered_sources_and_sdk_files.ninja',
+        'toolchain.ninja': 'toolchain_and_make_overrides.ninja', 'offsets.ninja': 'native_signal_addresses.ninja',
+    }
+    def rule(name):
+        return 'rules/' + names.get(name, name)
+
+    package_file = Path(lang) / names.get('inputs.json', 'inputs.json')
+    if package is None:
+        package = load(package_file)
     if not (Path(lang) / 'build.ninja').is_file():
         sys.exit(f'Missing build rules for the exported language package: {lang}/build.ninja')
     mac = cfg['lib_suffix'] == 'dylib'
@@ -18,7 +30,7 @@ def configure(cfg, package):
     native = cfg['mem_direct']
     sdk = Path(cfg['sdk_root']) / package['sdk']
     lines = [
-        '# Generated from rules/project.json and ' + lang + '/build_inputs.json.',
+        f'# Generated from rules/project.json and {package_file}.',
         'ninja_required_version = 1.10',
         f'top = {top}', f'sim = {sim}', f'{sim} = {sim}',
         'package_dir = ' + ('UT_' + top if cfg['verbose'] else '.'),
@@ -73,18 +85,17 @@ def configure(cfg, package):
             lines.append(f'build {copied}: copy $sdk_jar')
         lines.append('build binding-sdk: phony $sdk_jar' + (' ' + copied if cfg['copy_sdk'] else ''))
     if native:
-        lines.append('include rules/native_signal_addresses.ninja')
+        lines.append('include ' + rule('offsets.ninja'))
     else:
         lines.append('build $signal_database: copy rules/ports.seed')
     lines.append('build compile: phony build/$dut_library $signal_database')
-    inputs = ['config.ninja', 'rules/project.json', f'{lang}/build.ninja', f'{lang}/build_inputs.json',
-              'rules/configure_project.py', 'rules/discover_build_inputs.py', 'rules/common.py',
-              'rules/toolchain_and_make_overrides.ninja']
+    inputs = ['config.ninja', 'rules/project.json', f'{lang}/build.ninja', package_file,
+              rule('configure.py'), rule('find_inputs.py'), 'rules/common.py', rule('toolchain.ninja')]
     if native:
         inputs.append('rules/native.py')
     lines.extend(['', '# Reload the project when settings or discovered inputs change.',
                   'build build.ninja | build/configured: configure $discovery_input | ' + paths(inputs[:4]) + ' $',
-                  '    ' + paths(inputs[4:]) + ' || rules/discovered_sources_and_sdk_files.ninja', ''])
+                  '    ' + paths(inputs[4:]) + ' || ' + rule('inputs.ninja'), ''])
     return write('build.ninja', '\n'.join(lines))
 
 
@@ -94,6 +105,6 @@ if __name__ == '__main__':
         available = len(os.sched_getaffinity(0)) if hasattr(os, 'sched_getaffinity') else os.cpu_count()
         print(cfg['jobs'] or available or 1)
     elif sys.argv[1:] == ['export']:
-        configure(cfg, load(Path(cfg['lang']) / 'build_inputs.json'))
+        configure(cfg)
     else:
-        sys.exit('usage: configure_project.py {export|jobs}')
+        sys.exit('usage: configure.py {export|jobs}')
