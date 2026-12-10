@@ -32,55 +32,55 @@ page agree. UVM transaction templates are rendered by `src/parser/uvm.cpp` from 
 
 | Tag | Type | Description | Producers | Used by |
 |---|---|---|---|---|
-| `__TOP_MODULE_NAME__` | `string` | Name of the exported top module; used for generated class, file and target names. | `cpp`, `golang`, `java` +5 | `sv`, `cpp/CMakeLists.txt`, `cpp/Makefile` +40 |
-| `__SHARED_LIB_SUFFIX__` | `string` | Platform shared-library suffix (`so`, `dylib` or `dll`). | `cpp`, `golang`, `java` +2 | `cpp/Makefile`, `golang/Makefile`, `java/cmake/verilator.cmake` +4 |
+| `__TOP_MODULE_NAME__` | `string` | Name of the exported top module; used for generated class, file and target names. | `cpp`, `golang`, `java` +5 | `sv`, `cpp/dut.cpp`, `cpp/dut.hpp` +30 |
+| `__SHARED_LIB_SUFFIX__` | `string` | Platform shared-library suffix (`so`, `dylib` or `dll`). | `cpp`, `golang`, `java` +2 | `java/dut.java`, `lib/build.ninja`, `lib/dut_base.cpp` +4 |
 | `__JNI_LIB_SUFFIX__` | `string` | JNI library suffix; `dylib` is rewritten to `jnilib` on macOS. | `java`, `scala` | `java/dut.java`, `scala/dut.java` |
 | `__LIB_DPI_FUNC_NAME_HASH__` | `string` | Per-export hash embedded in generated DPI function names. | `firrtl`, `lib`, `sv` | `sv`, `lib/dut_base.cpp`, `lib/dut_base.hpp` |
 | `__CONFIG_MODEL_ID__` | `string` | Identity of the generated model and its single `.xscfg` database. | `lib` | `cpp/dut.cpp`, `golang/dut.go`, `java/dut.java` +3 |
-| `__GENERATOR_PICKER_PATH__` | `path` | Absolute path of the picker executable used by the generated Makefile. | `lib` | `lib/Makefile` |
-| `__GENERATOR_TEMPLATE_PATH__` | `path` | Absolute path of the template directory used for this export. | `lib` | `lib/CMakeLists.txt`, `lib/Makefile` |
+| `__GENERATOR_PICKER_PATH__` | `path` | Absolute path of the picker executable used by the generated Makefile. | `lib` | `lib/build.ninja`, `lib/rules/project.json` |
+| `__GENERATOR_TEMPLATE_PATH__` | `path` | Absolute path of the template directory used for this export. | `lib` | `lib/build.ninja`, `lib/rules/project.json` |
 
 ## build — build and runtime configuration (13)
 
 | Tag | Type | Description | Producers | Used by |
 |---|---|---|---|---|
-| `__SIMULATOR__` | `enum` | Selected simulator: `verilator`, `vcs`, `uvs` or `gsim`. | `golang`, `java`, `lib` +4 | `golang/dut.i`, `java/dut.i`, `lib/Makefile` +10 |
-| `__TARGET_LANGUAGE__` | `enum` | Language of the generated host project. | `lib` | `lib/Makefile` |
-| `__VFLAG__` | `string` | Simulator flags forwarded to the generated build. | `lib` | `lib/Makefile` |
-| `__CFLAG__` | `string` | C/C++ compiler flags forwarded to the generated build. | `lib` | `lib/Makefile` |
+| `__SIMULATOR__` | `enum` | Selected simulator: `verilator`, `vcs`, `uvs` or `gsim`. | `golang`, `java`, `lib` +4 | `golang/dut.i`, `java/dut.i`, `lib/build.ninja` +15 |
+| `__TARGET_LANGUAGE__` | `enum` | Language of the generated host project. | `lib` | `lib/build.ninja`, `lib/rules/discover_build_inputs.py`, `lib/rules/language_binding_and_packaging.ninja` +1 |
+| `__VFLAG__` | `string` | Simulator flags forwarded to the generated build. | `lib` | `lib/rules/project.json` |
+| `__CFLAG__` | `string` | C/C++ compiler flags forwarded to the generated build. | `lib` | `lib/rules/project.json` |
 | `__BUILD_THREADS__` | `string` | Parallel build job count, or a shell expression when the option is unset. | `lib` | `lib/Makefile` |
 | `__FILELIST__` | `string` | Content of the generated RTL filelist. | `lib` | `lib/filelist.f` |
 | `__VCS_CLOCK_PERIOD_HIGH__` | `string` | VCS clock high period in picoseconds. | `lib` | `lib/dut_base.cpp` |
 | `__VCS_CLOCK_PERIOD_LOW__` | `string` | VCS clock low period in picoseconds. | `lib` | `lib/dut_base.cpp` |
-| `__TRACE__` | `enum` | Waveform format (`vcd`, `fst`, `fsdb`, `usdb`) or `OFF`. | `firrtl`, `sv` | `lib/Makefile`, `lib/dut_base.cpp` |
-| `__VERDI_MODE__` | `enum` | Verdi integration mode: `legacy` or `modern`. | `lib`, `python` | `lib/cmake/vcs.cmake`, `python/dut.py` |
-| `__VERBOSE__` | `onoff` | Keep intermediate build files and print build details. | `lib` | `lib/Makefile` |
-| `__EXAMPLE__` | `onoff` | Generate and run the language example after building. | `lib` | `lib/Makefile` |
-| `__CHECKPOINTS__` | `onoff` | Enable simulator save/restore support. | `lib` | `lib/Makefile` |
+| `__TRACE__` | `enum` | Waveform format (`vcd`, `fst`, `fsdb`, `usdb`) or `OFF`. | `firrtl`, `sv` | `lib/dut_base.cpp`, `lib/rules/project.json` |
+| `__VERDI_MODE__` | `enum` | Verdi integration mode: `legacy` or `modern`. | `lib`, `python` | `lib/build.ninja`, `lib/rules/project.json`, `python/dut.py` |
+| `__VERBOSE__` | `onoff` | Keep intermediate build files and print build details. | `lib` | `lib/build.ninja`, `lib/rules/project.json` |
+| `__EXAMPLE__` | `onoff` | Generate and run the language example after building. | `lib` | `lib/build.ninja`, `lib/rules/project.json` |
+| `__CHECKPOINTS__` | `onoff` | Enable simulator save/restore support. | `lib` | `lib/rules/project.json` |
 
 ## feature — feature switches (7)
 
 | Tag | Type | Description | Producers | Used by |
 |---|---|---|---|---|
 | `__HAS_VPI_VIEWS__` | `bool` | VPI is enabled; gates VPI build flags and generated view APIs. | `lib` | `cpp/dut.cpp`, `cpp/dut.hpp`, `golang/dut.go` +5 |
-| `__HAS_ARRAY_BINDINGS__` | `bool` | At least one unpacked array port is exported. | `lib` | `golang/CMakeLists.txt`, `java/CMakeLists.txt`, `lib/CMakeLists.txt` +4 |
-| `__HAS_AGGREGATE_VIEWS__` | `bool` | At least one struct or packed aggregate port is exported. | `lib` | `golang/CMakeLists.txt`, `java/CMakeLists.txt`, `lib/CMakeLists.txt` +5 |
+| `__HAS_ARRAY_BINDINGS__` | `bool` | At least one unpacked array port is exported. | `lib` | `lib/dut_base.hpp` |
+| `__HAS_AGGREGATE_VIEWS__` | `bool` | At least one struct or packed aggregate port is exported. | `lib` | `lib/rules/model.py`, `lib/rules/project.json`, `python/dut.py` |
 | `__HAS_UNPACKED_ARRAYS__` | `bool` | Python only: include `xsp.XArray` in the internal view cache type check. | `python` | `python/dut.py` |
-| `__COVERAGE__` | `onoff` | Coverage collection is enabled. | `lib` | `lib/Makefile`, `lib/dut_base.cpp` |
+| `__COVERAGE__` | `onoff` | Coverage collection is enabled. | `lib` | `lib/dut_base.cpp`, `lib/rules/project.json` |
 | `__COVERAGE_METRICS__` | `int` | Bitmask of enabled coverage metrics (line, cond, fsm, toggle, branch, assert). | `lib` | `lib/dut_base.cpp` |
-| `__RW_TYPE__` | `enum` | Signal access mode: `DPI` or `MEM_DIRECT`. | `lib` | `lib/Makefile`, `lib/dut_base.cpp`, `lib/dut_base.hpp` |
+| `__RW_TYPE__` | `enum` | Signal access mode: `DPI` or `MEM_DIRECT`. | `lib` | `lib/build.ninja`, `lib/dut_base.cpp`, `lib/dut_base.hpp` +3 |
 
 ## dependency — xspcomm and toolchain locations (7)
 
 | Tag | Type | Description | Producers | Used by |
 |---|---|---|---|---|
-| `__XSPCOMM_LIB__` | `path` | Directory containing the xspcomm shared library. | `cpp`, `golang`, `java` +4 | `cpp/CMakeLists.txt`, `cpp/Makefile`, `cpp/cmake/uvs.cmake` +20 |
-| `__XSPCOMM_INCLUDE__` | `path` | xspcomm C++ include directory. | `cpp`, `lib`, `mem_direct` | `cpp/CMakeLists.txt`, `cpp/Makefile`, `golang/CMakeLists.txt` +6 |
-| `__XSPCOMM_JAR__` | `path` | xspcomm Java/Scala jar path. | `java`, `scala` | `java/Makefile`, `java/cmake/vcs.cmake`, `java/cmake/verilator.cmake` +3 |
-| `__XSPCOMM_PYTHON__` | `path` | xspcomm Python package path. | `python` | `python/Makefile` |
-| `__XSPCOMM_LUA__` | `path` | xspcomm Lua module path. | `lua` | `lua/Makefile` |
-| `__XSPCOMM_GOLANG__` | `path` | xspcomm Go package path. | `golang` | `golang/Makefile` |
-| `__COPY_XSPCOMM_LIB__` | `bool` | Copy the xspcomm library and headers into the generated project. | `cpp`, `golang`, `java` +3 | `cpp/Makefile`, `golang/Makefile`, `java/Makefile` +3 |
+| `__XSPCOMM_LIB__` | `path` | Directory containing the xspcomm shared library. | `cpp`, `golang`, `java` +5 | `lib/build.ninja`, `lib/rules/project.json`, `mem_direct/standalone.py` |
+| `__XSPCOMM_INCLUDE__` | `path` | xspcomm C++ include directory. | `cpp`, `lib`, `mem_direct` | `lib/build.ninja`, `lib/rules/project.json`, `mem_direct/standalone.py` |
+| `__XSPCOMM_JAR__` | `path` | xspcomm Java/Scala jar path. | `java`, `lib`, `scala` | `lib/rules/language_binding_and_packaging.ninja`, `lib/rules/project.json` |
+| `__XSPCOMM_PYTHON__` | `path` | xspcomm Python package path. | `lib`, `python` | `lib/rules/language_binding_and_packaging.ninja`, `lib/rules/project.json` |
+| `__XSPCOMM_LUA__` | `path` | xspcomm Lua module path. | `lib`, `lua` | `lib/rules/language_binding_and_packaging.ninja`, `lib/rules/project.json` |
+| `__XSPCOMM_GOLANG__` | `path` | xspcomm Go package path. | `golang`, `lib` | `lib/rules/language_binding_and_packaging.ninja`, `lib/rules/project.json` |
+| `__COPY_XSPCOMM_LIB__` | `bool` | Copy the xspcomm library and headers into the generated project. | `cpp`, `golang`, `java` +4 | `lib/rules/discover_build_inputs.py`, `lib/rules/language_binding_and_packaging.ninja`, `lib/rules/project.json` |
 
 ## data — structured values consumed by loops (4)
 

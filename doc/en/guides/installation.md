@@ -7,7 +7,8 @@ The Python + Verilator examples require Picker, Verilator, SWIG, a C++ compiler,
 | Tool | Requirement or purpose |
 | --- | --- |
 | C++ compiler | C++20 support, such as GCC 11 or newer |
-| CMake, make, Git | Configure, compile, and fetch dependencies |
+| CMake, GNU Make, Git | Build Picker itself and fetch its dependencies |
+| Ninja 1.10+ | Build exported projects through their Make entry point |
 | Python and development headers | Build Python extensions; use the same Python environment for compilation and execution |
 | SWIG | 4.2 or newer, for language bindings |
 | Verilator | 5.020 or newer, to compile RTL |
@@ -19,6 +20,7 @@ Follow the [Verilator installation guide](https://verilator.org/guide/latest/ins
 ```sh
 c++ --version
 cmake --version
+ninja --version
 python3 --version
 swig -version
 verilator --version
@@ -27,7 +29,7 @@ verilator --version
 On macOS, install the tools with Homebrew:
 
 ```sh
-brew install cmake pkgconf python3 swig verilator zlib lz4
+brew install cmake ninja pkgconf python3 swig verilator zlib lz4
 ```
 
 ## Build and install
@@ -68,10 +70,10 @@ python -m pip check
 picker --version
 ```
 
-Pip installs `uc-xcomm` and SWIG automatically. Release wheels cover CPython
+Pip installs `uc-xcomm`, SWIG and Ninja automatically. Release wheels cover CPython
 3.11–3.14 on Linux x86-64 (GLIBC 2.17 or newer) and ARM64 (`aarch64`, GLIBC 2.28
 or newer).
-CMake, the C++ compiler and the simulator remain system dependencies.
+GNU Make, the C++ compiler and the simulator remain system dependencies.
 For other environments, use a matching native archive or build from source.
 
 Ubuntu 26.04 LTS defaults to Python 3.14. When migrating, install `python3-venv`
@@ -95,7 +97,7 @@ python -m pip check
 picker --check
 ```
 
-The Python dependencies include `uc-xcomm>=2.0,<3` and `swig>=4.2.1,<5`. For offline installation, include their wheels in `wheels/` too. Exporting new models still requires a system simulator, CMake and a C++ compiler.
+For offline installation, include wheels for `uc-xcomm>=2.0,<3`, `swig>=4.2.1,<5` and `ninja>=1.10` in `wheels/`. Building a new model also requires GNU Make, a simulator and a C++ compiler.
 
 ## Build wheels locally
 
@@ -110,4 +112,4 @@ python -m pip install --find-links=dist uc-picker
 python -m pip check
 ```
 
-The wheels are written to `dist/`. Picker wheels can be reused across supported Python minor versions on the same platform; the accompanying `uc-xcomm` wheel must match the target interpreter. Pip obtains SWIG separately when installing from `dist/`.
+The wheels are written to `dist/`. Picker wheels can be reused across supported Python minor versions on the same platform. The accompanying `uc-xcomm` wheel must match the target interpreter. Pip obtains SWIG and Ninja separately when installing from `dist/`.

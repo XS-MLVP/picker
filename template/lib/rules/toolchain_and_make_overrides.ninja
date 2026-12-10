@@ -1,0 +1,6 @@
+# Make records the local toolchain and its overrides before starting Ninja.
+# A first direct `ninja` invocation runs the same setup.
+configure_step = settings
+discovery_input = rules/project.json
+simulator_file = rules/project.json
+discovery_depfile =

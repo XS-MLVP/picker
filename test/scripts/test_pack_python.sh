@@ -13,16 +13,16 @@ mkdir -p "${WORKDIR}"
 cp "${ROOT_DIR}/example/Pack/adder_trans.sv" "${WORKDIR}/"
 
 pushd "${WORKDIR}" >/dev/null
-"${PICKER_BIN}" pack adder_trans -e
+"${PICKER_BIN}" pack adder_trans.sv -e
 
 blue "[pack-python] Building Python2UVM and UVM2Python examples"
-cp -r "${ROOT_DIR}/example/Pack/UVM2Python" .
-cp -r "${ROOT_DIR}/example/Pack/Python2UVM" .
-cp adder_trans/example/Makefile UVM2Python/
-cp adder_trans/example/Makefile Python2UVM/
-
-make -C UVM2Python -j"$(nproc)"
-make -C Python2UVM -j"$(nproc)"
+for dir in 01_Py2UVM 02_UVM2Py; do
+  cp -R uvmpy "${dir}"
+  cp "${ROOT_DIR}/example/Pack/${dir}/example.py" "${dir}/"
+  sed 's@../example/Pack/adder_trans.sv@../adder_trans.sv@g' \
+    "${ROOT_DIR}/example/Pack/${dir}/example.sv" > "${dir}/example.sv"
+  make -C "${dir}" -j"$(nproc)"
+done
 popd >/dev/null
 
 green "[pack-python] OK"

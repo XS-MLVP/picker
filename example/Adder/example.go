@@ -4,6 +4,7 @@ import (
 	"fmt"
     "time"
     "math/rand"
+    "runtime"
     ut "UT_Adder"
 )
 
@@ -14,6 +15,9 @@ func assert(cond bool, msg string) {
 }
 
 func main() {
+    // The simulator keeps the active DPI scope on the calling OS thread.
+    runtime.LockOSThread()
+    defer runtime.UnlockOSThread()
     adder := ut.NewUT_Adder()
     rand.Seed(time.Now().UnixNano())
     for i := 0; i < 10000; i++ {

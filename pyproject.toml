@@ -13,6 +13,7 @@ license-files = ["LICENSE"]
 dependencies = [
     "uc-xcomm>=2.0,<3",
     "swig>=4.2.1,<5",
+    "ninja>=1.10",
 ]
 
 [[tool.dynamic-metadata]]

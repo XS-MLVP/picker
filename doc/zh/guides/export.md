@@ -12,9 +12,37 @@ make -C build/Adder -j4
 
 `--sname` 选择 RTL 中的顶层模块。`--tdir` 指定生成目录，`--autobuild false` 让生成和编译分两步执行。保留默认的自动构建时，Picker 会在生成完成后直接编译。
 
-Verilator 导出工程解析后的绝对目录路径，以及 CMake 构建目录路径，不能包含空格或其他空白字符。相对 `--tdir` 会按当前工作目录解析；含空白时，Picker 或生成工程的 CMake 会报错，请使用不含空白的路径。
+生成的工程以 GNU Make 为入口，用 Ninja 执行编译。构建时需要 Ninja 1.10+、Python 3.8+、所选模拟器和目标语言工具链。Verilator 要求输出路径不含空白字符，相对的 `--tdir` 按当前工作目录解析。
 
 如果希望 Python 包使用另一个名字，例如 `Arithmetic`，添加 `--tname Arithmetic`，并将输出目录改成 `build/Arithmetic`。对应的类名为 `DUTArithmetic`。
+
+### 增量构建
+
+打开 `build.ninja` 可以直接看到模拟器命令、DUT 库的输入输出，以及 `mem_direct` 模式下的地址探测步骤。它引用的 `rules/` 文件按用途命名：
+
+- `compile_and_link_rules.ninja`：编译器、归档器和链接器的实际命令。
+- `language_binding_and_packaging.ninja`：所选语言的绑定、打包和测试步骤。
+- `toolchain_and_make_overrides.ninja`：首次构建时记录的本机工具路径和 Make 参数。
+- `discovered_sources_and_sdk_files.ninja`：由 `discover_build_inputs.py` 在构建时生成，列出模型源文件、`mem_direct` 地址探针分片和需要交付的 SDK 文件。
+
+前两个文件在导出时就能查看。直接运行 `ninja` 也会完成首次配置。
+
+在 `config.ninja` 中设置 `cxx`、`cxxflags`、`ldflags`、`ldlibs`、`simflags`，以及模型各类源文件的优化参数 `opt_fast`、`opt_slow`、`opt_global`。
+
+```sh
+make -C build/Adder -j4          # 编译和打包，共用一个并行度
+make -C build/Adder test         # 运行目标语言示例，失败时返回非零状态
+ninja -C build/Adder -n -d explain
+ninja -C build/Adder -t commands compile  # 查看展开后的模拟器、编译和链接命令
+```
+
+`make compile` 编译模型并为 `mem_direct` 计算地址。`make release` 还会编译绑定并按 `--cp_lib` 设置打包。导出时使用 `-e`，或运行 `make EXAMPLE=ON`，可在打包时运行示例。导出目录保留构建文件和缓存，直接重跑即可增量编译。`make clean` 清理构建缓存。`build/.ninja_log` 记录每次 C++ 编译的起止时间，包括 Verilator 模型和地址生成器的各个源文件。
+
+在导出目录执行以下命令，可以看到最慢的十次 C++ 编译，单位为毫秒。同一日志用 `build/model.json` 记录模型生成，用 `build/addresses.json` 记录地址分片生成，用库或可执行文件名记录链接。并行命令的时间可能重叠。
+
+```sh
+awk -F '\t' '$4 ~ /\.o$/ {print $2 - $1, $4}' build/.ninja_log | sort -nr | head
+```
 
 ## 使用文件列表
 

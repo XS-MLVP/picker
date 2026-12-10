@@ -1,0 +1,24 @@
+# User-editable settings for this export. Picker's export-time -C and -V options
+# are saved separately in rules/project.json and combined with these values.
+# Ninja hashes expanded commands, so changing a flag rebuilds only affected edges.
+
+# Tools used by generated compile/archive edges and the helper scripts.
+cxx = c++
+ar = ar
+python = python3
+
+# Extra compile flags, link flags before -o, and extra libraries after model
+# libraries. Keep libraries in ldlibs (not cxxflags) so they are only used at link.
+cxxflags =
+ldflags =
+ldlibs =
+
+# Extra options passed to the simulator during model translation.
+simflags =
+
+# Optimization tiers for simulator-generated C++ units. The generated graph
+# assigns each unit to one tier. dut_base.cpp uses opt_fast; address probes
+# use the ordinary compile flags so model optimization does not slow the probes.
+opt_fast = -O3
+opt_slow = -O0
+opt_global = -O3

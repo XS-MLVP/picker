@@ -1,0 +1,2 @@
+# Initial paths allow Ninja to load the graph before the first SDK lookup.
+example_sv = example.sv

@@ -1,0 +1,19 @@
+# Standalone probe build for a model compiled outside the exported DUT project.
+ninja_required_version = 1.10
+rule configure
+  command = python3 standalone.py
+  generator = 1
+  depfile = .configure.d
+  description = Discover model headers and address shards
+build build.ninja | .configured: configure standalone.py native.py common.py
+
+rule cxx
+  command = $cxx $base_flags $standard -I$sdk_include $model_flags $extra -MMD -MF $out.d -c $in -o $out
+  depfile = $out.d
+  deps = gcc
+rule link
+  command = $cxx $ldflags -o $out $in $model_libs -lz -L$sdk_lib -Wl,-rpath,$sdk_lib -lxspcomm $ldlibs $base_flags
+
+include sources.ninja
+build all: phony export.bin
+default all

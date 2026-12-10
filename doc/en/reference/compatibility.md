@@ -25,8 +25,8 @@ Enable waveforms and checkpoints at export time:
 `--rw mem_direct` builds an address generator against the generated model header,
 using C++17 for ordinary models. With `--timing`, Picker detects the model header's
 C++20 coroutine requirements. GCC also receives `-fcoroutines`. In a generated
-project, CMake passes its configured C++ compiler, toolchain flags and Verilator's
-model definitions and link dependencies to the address-generator Makefile.
+project, Ninja uses the same toolchain, model definitions and link dependencies
+for the address generator and simulator model.
 
 Verilator address generators built with GCC or Clang use `MEM_DIRECT_PCH=auto` by default.
 The build reuses a cached header. For a cold GCC build, it creates one if at
@@ -94,7 +94,7 @@ addresses/strides come from the generated C++ model.
 | VPI recursive unpacked structs | Python, C++, Java, Go, Lua | 5.052, 5.054 |
 | DPI, mem_direct, VPI aggregate fixture | Scala 2.13.16 | 5.052, 5.054 |
 
-5.048 remains the functional minimum for aggregate views (the generated CMake
+5.048 remains the functional minimum for aggregate views (the generated build
 enforces it), but the CI regression anchors are now 5.052 and 5.054. 5.052
 covers the 5.050 `alignas` handling and unpacked-struct VPI views.
 

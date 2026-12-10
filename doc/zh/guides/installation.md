@@ -7,7 +7,8 @@
 | 工具 | 要求或用途 |
 | --- | --- |
 | C++ 编译器 | 支持 C++20，例如 GCC 11 或更新版本 |
-| CMake、make、Git | 配置、编译和获取依赖 |
+| CMake、GNU Make、Git | 编译 Picker 本身并获取依赖 |
+| Ninja 1.10+ | 通过 Make 入口编译导出的工程 |
 | Python 和开发头文件 | 构建 Python 扩展；编译和运行使用同一个 Python 环境 |
 | SWIG | 4.2 或更新版本，用于生成语言绑定 |
 | Verilator | 5.020 或更新版本，用于编译 RTL |
@@ -19,6 +20,7 @@ Verilator 的安装步骤见[官方安装指南](https://verilator.org/guide/lat
 ```sh
 c++ --version
 cmake --version
+ninja --version
 python3 --version
 swig -version
 verilator --version
@@ -27,7 +29,7 @@ verilator --version
 macOS 可以用 Homebrew 安装工具：
 
 ```sh
-brew install cmake pkgconf python3 swig verilator zlib lz4
+brew install cmake ninja pkgconf python3 swig verilator zlib lz4
 ```
 
 ## 编译并安装
@@ -68,9 +70,9 @@ python -m pip check
 picker --version
 ```
 
-pip 自动安装 `uc-xcomm` 和 SWIG。发行 wheel 覆盖 CPython 3.11–3.14：Linux x86-64
+pip 自动安装 `uc-xcomm`、SWIG 和 Ninja。发行 wheel 覆盖 CPython 3.11–3.14。Linux x86-64
 要求 GLIBC 2.17 或更新，ARM64（`aarch64`）要求 GLIBC 2.28 或更新。
-CMake、C++ 编译器和仿真器由系统提供。
+GNU Make、C++ 编译器和仿真器由系统提供。
 其他环境可使用匹配的原生压缩包或从源码构建。
 
 Ubuntu 26.04 LTS 默认使用 Python 3.14。迁移时安装 `python3-venv` 和 `python3-dev`，
@@ -93,7 +95,7 @@ python -m pip check
 picker --check
 ```
 
-Python 依赖包含 `uc-xcomm>=2.0,<3` 与 `swig>=4.2.1,<5`；离线安装时也要把它们的 wheel 放入 `wheels/`。导出新模型仍需系统提供仿真器、CMake 与 C++ 编译器。
+离线安装时，把 `uc-xcomm>=2.0,<3`、`swig>=4.2.1,<5` 和 `ninja>=1.10` 的 wheel 一起放入 `wheels/`。构建新模型还需要系统提供 GNU Make、仿真器和 C++ 编译器。
 
 ## 自行构建 wheel
 
@@ -108,4 +110,4 @@ python -m pip install --find-links=dist uc-picker
 python -m pip check
 ```
 
-生成的 wheel 位于 `dist/`，其中 Picker wheel 可用于相同平台的受支持 Python 小版本，配套的 `uc-xcomm` wheel 仍须匹配目标解释器。使用 `dist/` 安装时，pip 会另行下载 SWIG。
+生成的 wheel 位于 `dist/`，其中 Picker wheel 可用于相同平台的受支持 Python 小版本，配套的 `uc-xcomm` wheel 仍须匹配目标解释器。使用 `dist/` 安装时，pip 会另行下载 SWIG 和 Ninja。

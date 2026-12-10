@@ -14,6 +14,9 @@ namespace picker { namespace codegen {
     /// @param env
     void recursive_render(std::string &src_dir, std::string &dst_dir, nlohmann::json &data, inja::Environment &env);
 
+    // Quote template values for JSON, shell command arguments, and Ninja build paths.
+    void register_build_renderers(inja::Environment &env);
+
     std::string signal_name(const picker::sv_signal_define &pin);
 
     // Bind leaves to xcomm's shared indexed DPI/native array backend.

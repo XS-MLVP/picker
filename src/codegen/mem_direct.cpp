@@ -145,6 +145,7 @@ namespace picker { namespace codegen {
         inja::Environment env;
         nlohmann::json data;
         std::string erro_message;
+        register_build_renderers(env);
         std::vector<std::vector<std::string>> offset_files;
         std::string offset_funcs, offset_funcs_define; // Calls and declarations for the generated offset functions.
         std::string src_dir = opts.source_dir; // "mem_direct" folder has been added in the upper level
@@ -155,6 +156,14 @@ namespace picker { namespace codegen {
         std::filesystem::copy(src_dir + "/gen_addr.hpp", dst_dir_tmp + "/gen_addr.hpp", std::filesystem::copy_options::overwrite_existing);
         std::filesystem::copy(src_dir + "/gen_addr.cpp", dst_dir_tmp + "/gen_addr.cpp", std::filesystem::copy_options::overwrite_existing);
         std::filesystem::copy(src_dir + "/Makefile", dst_dir_tmp + "/Makefile", std::filesystem::copy_options::overwrite_existing);
+        if (std::filesystem::exists(src_dir + "/standalone.py")) {
+            auto rules = std::filesystem::path(src_dir).parent_path() / "lib/rules";
+            for (auto name : {"standalone.py", "native.py", "build.ninja", "sources.ninja"})
+                std::filesystem::copy_file(std::filesystem::path(src_dir) / name, std::filesystem::path(dst_dir_tmp) / name,
+                                           std::filesystem::copy_options::overwrite_existing);
+            std::filesystem::copy_file(rules / "common.py", std::filesystem::path(dst_dir_tmp) / "common.py",
+                                       std::filesystem::copy_options::overwrite_existing);
+        }
         generate_offset(variables, offset_files, offset_funcs, offset_funcs_define);
         data[tags::top_module_name] = opts.source_module_name_list[0];
         data[tags::native_type_ids] = nlohmann::json::array();

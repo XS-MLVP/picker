@@ -1,4 +1,5 @@
 #include "codegen/uvm.hpp"
+#include "codegen/lib.hpp"
 #include "codegen/pack_path_guard.hpp"
 #include "parser/sv.hpp"
 
@@ -20,6 +21,7 @@ namespace picker { namespace codegen {
     static void render_template(const inja::json& data, const std::string& template_path, const std::string& output_path)
     {
         inja::Environment env;
+        register_build_renderers(env);
         env.write(template_path, data, output_path);
     }
 
@@ -172,6 +174,10 @@ namespace picker { namespace codegen {
         // SystemVerilog example and Makefile
         render_template(data, (template_dir / "example.sv").string(), (top_folder / "example.sv").string());
         render_template(data, (template_dir / "Makefile").string(), (top_folder / "Makefile").string());
+        for (const char *file : {"build.ninja", "uvm_config.py", "uvm-paths.ninja"}) {
+            if (fs::exists(template_dir / file))
+                render_template(data, (template_dir / file).string(), (top_folder / file).string());
+        }
     }
 
     // ============================================================================

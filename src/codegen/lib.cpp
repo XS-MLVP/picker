@@ -136,6 +136,29 @@ namespace picker { namespace codegen {
         return "\"" + entry + "\"";
     }
 
+    void register_build_renderers(inja::Environment &env)
+    {
+        env.add_callback("json", 1, [](inja::Arguments &args) { return args.at(0)->dump(); });
+        env.add_callback("ninja_arg", 1, [](inja::Arguments &args) {
+            std::string word = "'";
+            for (char c : args.at(0)->get<std::string>()) {
+                if (c == '\'') word += "'\\''";
+                else if (c == '$') word += "$$";
+                else word += c;
+            }
+            return word + "'";
+        });
+        env.add_callback("ninja_path", 2, [](inja::Arguments &args) {
+            auto path = std::filesystem::path(args.at(0)->get<std::string>()) / args.at(1)->get<std::string>();
+            std::string token;
+            for (char c : path.string()) {
+                if (c == '$' || c == ' ' || c == ':') token += '$';
+                token += c;
+            }
+            return token;
+        });
+    }
+
     struct exported_source {
         std::string source; // path as given on the command line
         std::string name;   // unique name inside the export directory
@@ -304,9 +327,8 @@ namespace picker { namespace codegen {
         std::string extra;
         for (const auto &dir : incdirs) {
             if (!extra.empty()) { extra += " "; }
-            // vflag reaches CMake through the environment and is split with
-            // separate_arguments(NATIVE_COMMAND), so a directory containing a
-            // space must remain a single quoted argument.
+            // The exported build splits vflag into simulator arguments. Keep a
+            // directory containing whitespace in the same argument as its flag.
             if (simulator == "verilator") {
                 extra += quote_entry("-I" + dir);
             } else if (simulator == "vcs") {
@@ -659,7 +681,23 @@ namespace picker { namespace codegen {
         const auto model_id = identity.str();
         opts.config_model_id = model_id;
         data[tags::config_model_id] = model_id;
+        const bool ninja_build = std::filesystem::is_regular_file(src_dir + "/build.ninja")
+                                 && std::filesystem::is_regular_file(src_dir + "/rules/project.json");
+        if (ninja_build) {
+            std::string error;
+            data[tags::xspcomm_include] = get_xcomm_lib("include", error);
+            data[tags::xspcomm_lib] = get_xcomm_lib("lib", error);
+            data[tags::copy_xspcomm_lib] = opts.cp_lib;
+            if (opts.language == "python") data[tags::xspcomm_python] = get_xcomm_lib("python/xspcomm", error);
+            if (opts.language == "golang") data[tags::xspcomm_golang] = get_xcomm_lib("golang", error);
+            if (opts.language == "lua") data[tags::xspcomm_lua] = get_xcomm_lib("lua", error);
+            if (opts.language == "java" || opts.language == "scala")
+                data[tags::xspcomm_jar] = get_xcomm_lib(opts.language + "/xspcomm-" + opts.language + ".jar", error);
+            register_build_renderers(env);
+        }
         recursive_render(src_dir, dst_dir, data, env);
+        if (ninja_build && opts.rw_type == picker::SignalAccessType::MEM_DIRECT)
+            std::filesystem::copy_file(opts.source_dir + "/mem_direct/native.py", dst_dir + "/rules/native.py");
         config::db::Writer database{model_id};
         auto ports = data[tags::signal_tree];
         if (ports.is_string()) {
@@ -673,6 +711,8 @@ namespace picker { namespace codegen {
         for (const auto &[id, type] : native_layouts["types"].items()) database.add('t', id, config::encode(type));
         for (const auto &[name, id] : native_layouts["signals"].items()) database.add('c', name, config::encode(id));
         database.write(dst_dir + "/" + dst_module_name + ".xscfg");
+        if (ninja_build)
+            std::filesystem::copy_file(dst_dir + "/" + dst_module_name + ".xscfg", dst_dir + "/rules/ports.seed");
 
         // Copy verilog files. Each source keeps its own name so multiple
         // modules cannot overwrite one another; gsim still needs the FIRRTL

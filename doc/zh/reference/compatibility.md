@@ -24,8 +24,8 @@
 
 `--rw mem_direct` 会为生成的模型头构建一个地址生成器，常规模型使用 C++17。
 使用 `--timing` 时，Picker 自动检测模型头的 C++20 协程要求；使用 GCC 时还会加上
-`-fcoroutines`。在生成的工程中，CMake 会把已配置的 C++ 编译器、工具链参数以及
-Verilator 模型的预处理定义和链接依赖传给地址生成器的 Makefile。
+`-fcoroutines`。生成工程的 Ninja 规则让地址生成器与模型使用同一套编译器、工具链参数、
+模型预处理定义和链接依赖。
 
 使用 GCC 或 Clang 构建 Verilator 地址生成器时，默认使用 `MEM_DIRECT_PCH=auto`。构建会复用已有的
 预编译头。GCC 至少有 3 个目标文件待编译，且按 `make -j` 和可用 CPU 数量计算需要分多批
@@ -83,7 +83,7 @@ packed/unpacked struct 与多维 packed 数组使用[聚合类型导出](../guid
 | VPI 递归访问 unpacked struct | Python、C++、Java、Go、Lua | 5.052、5.054 |
 | DPI、mem_direct、VPI 聚合 fixture | Scala 2.13.16 | 5.052、5.054 |
 
-5.048 仍是聚合视图的功能门槛（生成的 CMake 会校验），但 CI 回归锚点已收敛为
+5.048 仍是聚合视图的功能门槛（生成工程构建时会校验），CI 回归锚点已收敛为
 5.052 与 5.054，前者覆盖 5.050 的 `alignas` 与 unpacked struct 的 VPI 视图。
 
 测试覆盖嵌套 struct、struct 数组、混合方向边界、65 位字段及原始 packed 整体值。

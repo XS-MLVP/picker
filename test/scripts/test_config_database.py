@@ -41,7 +41,8 @@ class ConfigDatabaseTest(unittest.TestCase):
         for name in ("signals.json","native_layouts.json"):
             (templates/"lib"/name).write_text("{{__OBSOLETE_TEMPLATE_VARIABLE__}}")
         database=self.export("upgrade",templates=templates)
-        self.assertEqual([p.name for p in database.parent.rglob("*") if p.suffix in (".json",".yaml",".xscfg")],["Top.xscfg"])
+        self.assertEqual([p.name for p in database.parent.glob("*") if p.suffix in (".json",".yaml",".xscfg")],["Top.xscfg"])
+        self.assertFalse(list(database.parent.rglob("signals.json")) + list(database.parent.rglob("native_layouts.json")))
         for name in ("signals.json","native_layouts.json"):
             self.assertEqual((templates/"lib"/name).read_text(),"{{__OBSOLETE_TEMPLATE_VARIABLE__}}")
 
@@ -56,8 +57,9 @@ class ConfigDatabaseTest(unittest.TestCase):
         for simulator, access in (("verilator", "dpi"), ("verilator", "mem_direct"), ("vcs", "dpi")):
             with self.subTest(simulator=simulator, access=access):
                 database = self.export(simulator + access, simulator, access)
-                configs = [p.name for p in database.parent.rglob("*") if p.suffix in (".json", ".yaml", ".xscfg")]
+                configs = [p.name for p in database.parent.glob("*") if p.suffix in (".json", ".yaml", ".xscfg")]
                 self.assertEqual(configs, ["Top.xscfg"])
+                self.assertEqual(list(database.parent.rglob("*.xscfg")), [database])
                 before = sorted(str(p) for p in database.parent.rglob("*"))
                 info = json.loads(self.command("config", database).stdout)
                 self.assertEqual(info["bytes"], database.stat().st_size)

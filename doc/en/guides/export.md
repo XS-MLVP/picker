@@ -12,9 +12,37 @@ make -C build/Adder -j4
 
 `--sname` selects the RTL top module. `--tdir` sets the output directory, and `--autobuild false` separates generation from compilation. With automatic building enabled by default, Picker compiles the project immediately after generation.
 
-The resolved absolute output path of a Verilator project and its CMake build directory must not contain whitespace. A relative `--tdir` is resolved from the current working directory. Picker or the generated project's CMake configuration reports an error; use paths without whitespace.
+Generated projects use GNU Make as the entry point and Ninja for compilation. Install Ninja 1.10+ and Python 3.8+ alongside the simulator and the selected language toolchain. Verilator requires an output path without whitespace. A relative `--tdir` is resolved from the current working directory.
 
 To use a different Python package name, such as `Arithmetic`, add `--tname Arithmetic` and change the output directory to `build/Arithmetic`. The generated class is then `DUTArithmetic`.
+
+### Incremental builds
+
+Open `build.ninja` to see the simulator command, the DUT library and (for `mem_direct`) the address probe. The files it includes from `rules/` are named for their contents:
+
+- `compile_and_link_rules.ninja`: compiler, archiver and linker commands.
+- `language_binding_and_packaging.ninja`: binding, packaging and test steps for the selected language.
+- `toolchain_and_make_overrides.ninja`: local tool paths and Make overrides recorded at build time.
+- `discovered_sources_and_sdk_files.ninja`: generated at build time by `discover_build_inputs.py`. It lists model sources, `mem_direct` address-probe shards and SDK files to deliver.
+
+The first two files are readable immediately after export. Running `ninja` directly also performs first-time setup.
+
+Edit `config.ninja` to set `cxx`, `cxxflags`, `ldflags`, `ldlibs`, `simflags` or the model optimization levels `opt_fast`, `opt_slow`, `opt_global`.
+
+```sh
+make -C build/Adder -j4          # build and package with one job budget
+make -C build/Adder test         # run the language example and propagate its exit status
+ninja -C build/Adder -n -d explain
+ninja -C build/Adder -t commands compile  # show the expanded simulator, compiler and linker commands
+```
+
+`make compile` builds the model and resolves native offsets for `mem_direct`. `make release` also builds the binding and packages the SDK according to `--cp_lib`. Use `-e` or `EXAMPLE=ON` to run the example during release. The build files and cache stay in the export directory for the next invocation. `make clean` drops the build cache. Each C++ compilation, including Verilator model units and address shards, has a timed entry in `build/.ninja_log`.
+
+From the export directory, list the ten slowest C++ compilations in milliseconds. The same log records model generation under `build/model.json`, address generation under `build/addresses.json`, and linking under the library or executable name. Times for parallel commands can overlap.
+
+```sh
+awk -F '\t' '$4 ~ /\.o$/ {print $2 - $1, $4}' build/.ninja_log | sort -nr | head
+```
 
 ## Use a file list
 

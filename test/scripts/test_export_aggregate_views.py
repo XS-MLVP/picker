@@ -647,8 +647,7 @@ class AggregateViewsTest(unittest.TestCase):
                 self.assertIn("type(AggregatePorts.record_in)", wrapper)
                 self.assertNotIn("_picker_array_value", wrapper)
                 self.assertNotIn("_picker_index_", wrapper)
-                cmake = (output / "cmake/verilator.cmake").read_text()
-                self.assertIn('VERSION_LESS "5.048"', cmake)
+                self.assertTrue(json.loads((output / "rules/project.json").read_text())["aggregates"])
                 if access == "dpi":
                     # Independent fields share indexed access across array values.
                     self.assertEqual(wrapper.count('export "DPI-C" function get_'), 14)
@@ -1234,14 +1233,10 @@ endmodule
                     "--tdir", str(output), "--lang", "python", "--rw", access, "--autobuild", "false"])
                 old = base / "old-verilator"
                 old.mkdir()
-                (old / "verilator-config.cmake").write_text('set(verilator_VERSION "5.026")\n')
-                (old / "verilator-config-version.cmake").write_text(
-                    'set(PACKAGE_VERSION "5.026")\nset(PACKAGE_VERSION_COMPATIBLE TRUE)\n')
                 binary = old / "verilator"
-                binary.write_text(f'#!/bin/sh\necho "VERILATOR_ROOT = {old}"\n')
+                binary.write_text('#!/bin/sh\necho "Verilator 5.026"\n')
                 binary.chmod(0o755)
-                result = subprocess.run(["cmake", "-S", str(output), "-B", str(base / "build"),
-                    "-DSIMULATOR=verilator", "-DPROJECT=AggregatePorts"], text=True, capture_output=True,
+                result = subprocess.run(["ninja", "-C", str(output), "compile"], text=True, capture_output=True,
                     timeout=60, env={**os.environ, "PATH": str(old) + os.pathsep + os.environ["PATH"]})
                 self.assertNotEqual(result.returncode, 0)
                 diagnostic = " ".join((result.stdout + result.stderr).split())

@@ -1,7 +1,9 @@
 """Verify the mem_direct generator follows the Verilator model's C++ contract."""
 from pathlib import Path
+import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -9,14 +11,17 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def render_makefile() -> str:
-    template = (ROOT / "template/mem_direct/Makefile").read_text()
-    return (template
-            .replace("{% if __SIMULATOR__ == \"verilator\" %}", "ifeq (yes,yes)")
-            .replace("{% if __SIMULATOR__ == \"gsim\" %}", "ifeq (never,enabled)")
-            .replace("{% endif %}", "endif")
-            .replace("{{__XSPCOMM_LIB__}}", "/nonexistent")
-            .replace("{{__XSPCOMM_INCLUDE__}}", "."))
+def render_build(source):
+    templates = ROOT / 'template'
+    for name in ('Makefile', 'build.ninja', 'sources.ninja'):
+        shutil.copyfile(templates / 'mem_direct' / name, source / name)
+    shutil.copyfile(templates / 'lib/rules/common.py', source / 'common.py')
+    shutil.copyfile(templates / 'mem_direct/native.py', source / 'native.py')
+    script = (templates / 'mem_direct/standalone.py').read_text()
+    for tag, value in [('TOP_MODULE_NAME', 'Probe'), ('SIMULATOR', 'verilator'),
+                       ('XSPCOMM_LIB', str(ROOT / 'build/dependence/xcomm/lib')), ('XSPCOMM_INCLUDE', '.')]:
+        script = script.replace('{{json(__' + tag + '__)}}', repr(value))
+    (source / 'standalone.py').write_text(script)
 
 
 class MemDirectTimingTest(unittest.TestCase):
@@ -27,16 +32,15 @@ class MemDirectTimingTest(unittest.TestCase):
             header = root / "build/DPIProbe/VProbe___024root.h"
             source.mkdir()
             header.parent.mkdir(parents=True)
-            (source / "Makefile").write_text(render_makefile())
+            render_build(source)
             (source / "gen_addr.cpp").write_text("")
             (source / "gen_addr.hpp").write_text("")
             header.write_text(
                 '#include "verilated_timing.h"\n' if timing else "// no timing\n"
             )
-            command = ["make", "-n", "TOP_NAME=Probe", "MEM_DIRECT_PCH=auto", "gen_addr.o"]
-            if compiler:
-                command.append(f"CXX={compiler}")
-            result = subprocess.run(command, cwd=source, capture_output=True, text=True, check=True)
+            subprocess.run([sys.executable, 'standalone.py'], cwd=source, check=True,
+                           env={**os.environ, 'CXX': compiler or 'c++'})
+            result = subprocess.run(['ninja', '-n', '-v', 'gen_addr.o'], cwd=source, capture_output=True, text=True, check=True)
             return next(
                 item for item in result.stdout.splitlines()
                 if "gen_addr.cpp" in item and "-c" in item
@@ -85,7 +89,7 @@ class MemDirectTimingTest(unittest.TestCase):
             model = root / "build/DPIProbe"
             source.mkdir()
             model.mkdir(parents=True)
-            (source / "Makefile").write_text(render_makefile())
+            render_build(source)
             (source / "gen_addr.hpp").write_text("")
             header = model / "VProbe___024root.h"
             header.write_text("")
@@ -93,32 +97,29 @@ class MemDirectTimingTest(unittest.TestCase):
             for shard in shards:
                 (source / f"{shard}.cpp").touch()
             objects = [f"{shard}.o" for shard in shards]
-            command = ["make", "TOP_NAME=Probe", f"CXX={compiler}", "MEM_DIRECT_PCH=auto", "MEM_DIRECT_CPUS=256"]
+            sys.path.insert(0, str(source))
+            try:
+                from native import address_flags
+            finally:
+                sys.path.pop(0)
+            from unittest.mock import patch
 
-            def uses_pch(*args):
-                result = subprocess.run([*command, "-n", *args], cwd=source,
-                                        capture_output=True, text=True, check=True)
-                return "-x c++-header" in result.stdout
+            def uses_pch(count, jobs, cpus=256):
+                with patch('os.cpu_count', return_value=cpus):
+                    return bool(address_flags(header, objects[:count], [compiler], 'auto', jobs, source)[2])
 
-            self.assertEqual(uses_pch("-j4", *objects[:8]), gcc)
-            self.assertFalse(uses_pch("-j8", *objects[:8]))
-            self.assertFalse(uses_pch("-j", *objects[:8]))
-            self.assertEqual(uses_pch("-j8", "MEM_DIRECT_CPUS=4", *objects[:8]), gcc)
-            self.assertFalse(uses_pch("-j1", objects[0]))
-            self.assertFalse(uses_pch("-j64", *objects))
-            self.assertEqual(uses_pch("-j4", *objects[:12]), gcc)
-            self.assertTrue(uses_pch("-j4", *objects[:16]))
-            self.assertTrue(uses_pch("-j16", "MEM_DIRECT_CPUS=4", *objects[:16]))
+            self.assertEqual(uses_pch(8, 4), gcc)
+            self.assertFalse(uses_pch(8, 8))
+            self.assertEqual(uses_pch(8, 8, 4), gcc)
+            self.assertFalse(uses_pch(1, 1))
+            self.assertFalse(uses_pch(64, 64))
+            self.assertEqual(uses_pch(12, 4), gcc)
+            self.assertTrue(uses_pch(16, 4))
+            self.assertTrue(uses_pch(16, 16, 4))
 
             with header.open("wb") as file:
                 file.truncate(112 * 1024 * 1024)
-            self.assertEqual(uses_pch("-j64", *objects), gcc)
-
-            subprocess.run([*command, ".compile_flags"], cwd=source, check=True)
-            for obj in objects[:16]:
-                (source / obj).touch()
-            self.assertFalse(uses_pch("-j4", *objects[:16]))
-            self.assertTrue(uses_pch("-B", "-j4", *objects[:16]))
+            self.assertEqual(uses_pch(64, 64), gcc)
 
     def test_gcc_pch_rebuilds_with_model_headers_and_flags(self):
         self.check_pch_rebuilds(self.gcc_compiler(), "gen_addr_pch.hpp.gch", "-include gen_addr_pch.hpp -fpch-deps")
@@ -133,7 +134,7 @@ class MemDirectTimingTest(unittest.TestCase):
             model = root / "build/DPIProbe"
             source.mkdir()
             model.mkdir(parents=True)
-            (source / "Makefile").write_text(render_makefile())
+            render_build(source)
             (source / "gen_addr.hpp").write_text('#pragma once\n#include "VProbe___024root.h"\n')
             (model / "VProbe___024root.h").write_text('#include "layout.hpp"\n')
             layout = model / "layout.hpp"
@@ -163,7 +164,7 @@ class MemDirectTimingTest(unittest.TestCase):
                 self.assertIn(include_flags, result.stdout)
                 self.assertTrue((source / pch_file).is_file())
                 if pch_file.endswith(".gch"):
-                    self.assertRegex(result.stderr, r"(?m)^! .*gen_addr_pch\.hpp\.gch$")
+                    self.assertRegex(result.stdout, r"(?m)^! .*gen_addr_pch\.hpp\.gch$")
 
             check_uses_pch(build(3))
             check_output(4)
@@ -179,7 +180,6 @@ class MemDirectTimingTest(unittest.TestCase):
             check_output(8)
             disabled_build = build(6, pch="0")
             self.assertNotIn(include_flags, disabled_build.stdout)
-            self.assertNotIn("-c gen_addr", disabled_build.stdout)
             check_output(8)
             layout.write_text("inline constexpr int model_value = 3;\n")
             self.assertIn("-c gen_addr_sub_0.cpp", build(6, pch="0").stdout)

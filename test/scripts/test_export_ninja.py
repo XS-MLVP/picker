@@ -1,0 +1,210 @@
+"""End-to-end regression for the generated build, including its Make entry point."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+PICKER = Path(os.environ.get('PICKER_BIN', ROOT / 'build/bin/picker')).resolve()
+
+
+class NinjaExport(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix='picker-ninja-')
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name)
+        self.project = self.base / 'Sum'
+
+    def command(self, args, cwd=None, success=True, env=None):
+        result = subprocess.run(args, cwd=cwd or self.project, text=True, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, timeout=300, env=env)
+        self.assertEqual(result.returncode == 0, success, result.stdout[-5000:])
+        return result.stdout
+
+    def simulate(self, expected):
+        self.command([sys.executable, '-c', 'from Sum import DUTSum; d=DUTSum(); d.a.value=7; d.Step(1); '
+                      f'assert d.b.value == {expected}, d.b.value; d.Finish()'], self.base)
+
+    def test_incremental_export(self):
+        header = self.base / 'delta.svh'
+        header.write_text('`define DELTA 1\n')
+        rtl = self.base / 'Sum.sv'
+        rtl.write_text('`include "delta.svh"\nmodule Sum(input logic [7:0] a, output logic [7:0] b);\n'
+                       'assign b = a + `DELTA; endmodule\n')
+        (self.base / 'files.f').write_text('+incdir+.\nSum.sv\n')
+        self.command([PICKER, 'export', '--fs', self.base / 'files.f', '--sname', 'Sum', '--tdir', self.project,
+                      '--sdir', ROOT / 'template', '--lang', 'python', '-j', '2'], self.base)
+        self.simulate(8)
+        manifest = (self.project / 'build.ninja').read_text()
+        self.assertIn('verilator --cc', manifest)
+        self.assertIn('swig -c++', (self.project / 'rules/language_binding_and_packaging.ninja').read_text())
+        source_list = self.project / 'rules/discovered_sources_and_sdk_files.ninja'
+        self.assertIn('VSum.cpp', source_list.read_text())
+        self.assertFalse((self.project / 'rules/native.py').exists())
+        self.assertIn('no work to do', self.command(['ninja', '-j2']))
+        wrapper = self.project / 'build/binding/wrapper.o'
+        compiled = wrapper.stat().st_mtime_ns
+        header.write_text('`define DELTA 5\n')
+        self.command(['make', '-j2'])
+        self.simulate(12)
+        self.assertEqual(compiled, wrapper.stat().st_mtime_ns)
+
+        obj = next((self.project / 'build/obj/fast').glob('*.o'))
+        initial = obj.stat().st_mtime_ns
+        config = self.project / 'config.ninja'
+        config.write_text(config.read_text() + '\ncxxflags = -DNINJA_FLAG_TEST=1\n')
+        self.command(['ninja', '-j2'])
+        self.assertNotEqual(initial, obj.stat().st_mtime_ns)
+        compiled = {p: p.stat().st_mtime_ns for p in (self.project / 'build').rglob('*.o')}
+        config.write_text(config.read_text() + '\nldlibs = -lpicker_absent_for_test\n')
+        self.command(['ninja', '-j2'], success=False)
+        config.write_text(config.read_text() + '\nldlibs = -lm\n')
+        self.command(['ninja', '-j2'])
+        self.assertEqual(compiled, {p: p.stat().st_mtime_ns for p in compiled})
+        (self.project / 'libUT_Sum.py').unlink()
+        self.command(['ninja', '-j2'])
+        self.simulate(12)
+        self.assertFalse((self.project / 'xspcomm/xspcomm').exists())
+
+        (self.project / 'python/example.py').write_text('raise SystemExit(42)\n')
+        self.command(['make', 'EXAMPLE=ON', 'NPROC=2'], success=False)
+        self.command(['make', 'clean'])
+        self.assertTrue(config.is_file())
+        self.assertEqual(source_list.read_bytes(), (ROOT / 'template/lib/rules' / source_list.name).read_bytes())
+        self.command(['make', 'NPROC=2'])
+        self.simulate(12)
+        self.assertEqual(manifest, (self.project / 'build.ninja').read_text())
+
+    def test_vendor_commands_and_failure_recovery(self):
+        # Capture the actual argv from the generated graph without a VCS/UVS license.
+        tools = self.base / 'tools'
+        tools.mkdir()
+        env = {**os.environ, 'PATH': str(tools) + os.pathsep + os.environ['PATH']}
+        for var in ('UVD_HOME', 'UVS_HOME', 'VERDI_HOME', 'VCS_HOME'):
+            env[var] = str(self.base / var)
+        for simulator in ('vcs', 'uvs'):
+            with self.subTest(simulator=simulator):
+                self.project = self.base / simulator
+                self.command([PICKER, 'export', ROOT / 'example/Adder/Adder.v', '--sname', 'Adder',
+                              '--sim', simulator, '--coverage', '--vpi', '--autobuild', 'false',
+                              '--tdir', self.project, '--sdir', ROOT / 'template', '--cp_lib', 'false'], self.base)
+                tool = tools / simulator
+                tool.write_text('#!/bin/sh\nexit 7\n')
+                tool.chmod(0o755)
+                self.command(['ninja', 'build/model.json'], env=env, success=False)
+                self.assertFalse((self.project / 'build/model.json').exists())
+                tool.write_text('''#!/usr/bin/env python3
+from pathlib import Path
+import json, sys
+Path('argv.json').write_text(json.dumps(sys.argv[1:]))
+lib = Path(sys.argv[sys.argv.index('-o') + 1]); lib.touch()
+Path('vc_hdrs.h').touch()
+suffix = '.daidir' if Path(sys.argv[0]).name == 'vcs' else '.db'
+sidecar = Path(str(lib) + suffix); sidecar.mkdir(exist_ok=True)
+(sidecar / 'design').touch()
+''')
+                self.command(['ninja', 'build/model.json'], env=env)
+                args = json.loads((self.project / 'build/argv.json').read_text())
+                self.assertIn('Adder_top.sv', args)
+                self.assertIn('filelist.f', args)
+                self.assertIn('+vpi' if simulator == 'vcs' else 'cbk', args)
+                self.assertIn('-cm_dir' if simulator == 'vcs' else '-covdir', args)
+                self.assertIn('cd build && $' + simulator, (self.project / 'build.ninja').read_text())
+                files = (self.project / 'rules/discovered_sources_and_sdk_files.ninja').read_text()
+                self.assertIn('libDPIAdder.so' + ('.daidir' if simulator == 'vcs' else '.db') + '/design', files)
+                if simulator == 'vcs':
+                    self.assertIn('coverage/coverage', files)
+
+    def test_gsim_generated_sources(self):
+        fir = self.base / 'Sum.fir'
+        fir.write_text('circuit Sum :\n  module Sum :\n    input a : UInt<8>\n    output b : UInt<8>\n    b <= a\n')
+        templates = self.base / 'custom templates'
+        shutil.copytree(ROOT / 'template', templates)
+        with (templates / 'mem_direct/gen_addr.hpp').open('a') as header:
+            header.write('\n// Custom address template\n')
+        self.command([PICKER, 'export', fir, '--sim', 'gsim', '--rw', 'mem_direct', '--sname', 'Sum',
+                      '--sdir', templates, '--tdir', self.project, '--autobuild', 'false'], self.base)
+        # Exercise the GSIM adapter and native offset packaging against a small
+        # fixture in the same generated C++ format used by the layout tests.
+        header = self.base / 'Sum.h'
+        header.write_text('''#pragma once
+#include <cstdint>
+struct SSum {
+    uint32_t _var_start;
+    uint8_t a; // width = 8
+    uint8_t b; // width = 8
+    uint32_t _var_end;
+    void set_a(uint8_t x) { a = x; }
+    uint8_t get_b() { return b; }
+    void step();
+};
+''')
+        (self.base / 'Sum.cpp').write_text('#include "Sum.h"\nvoid SSum::step() { b = a + 1; }\n')
+        tool = self.base / 'gsim'
+        tool.write_text('''#!/bin/sh
+set -eu
+test "$1" = '--dir=_SRC'
+test "${2##*/}" = 'Sum.fir'
+cp "$(dirname "$0")"/Sum.h "$(dirname "$0")"/Sum.cpp _SRC/
+''')
+        tool.chmod(0o755)
+        self.command(['make', 'NPROC=2', 'GSIM_EXECUTABLE=' + str(tool)])
+        manifest = (self.project / 'build.ninja').read_text()
+        self.assertIn(' export "$$PWD/$root_header" --sdir', manifest)
+        self.assertIn('Custom address template', (self.project / 'mem_direct/gen_addr.hpp').read_text())
+        self.simulate(8)
+
+    def test_uvm_example_build(self):
+        transaction = self.base / 'adder_trans.sv'
+        shutil.copyfile(ROOT / 'example/Pack/adder_trans.sv', transaction)
+        self.command([PICKER, 'pack', transaction.name, '-e'], self.base)
+        self.project = self.base / 'uvmpy'
+        tools = self.base / 'tools'
+        tools.mkdir()
+        env = {**os.environ, 'PATH': os.pathsep.join([str(tools), str(PICKER.parent), os.environ['PATH']]),
+               'XSP_COMM_TLM': str(ROOT / 'dependence/xcomm/integrations/tlm')}
+        for name in ('VCS_HOME', 'VERDI_HOME', 'UVM_HOME', 'UVMC_HOME'):
+            env[name] = str(self.base / name)
+        for name in ('UVM_HOME/src/uvm_pkg.sv', 'UVMC_HOME/src/connect/sc/uvmc.cpp', 'UVMC_HOME/src/connect/sv/uvmc_pkg.sv',
+                     'UVM_HOME/src/dpi/uvm_dpi.cc', 'VCS_HOME/linux64/lib/vcs_tls.o',
+                     'VERDI_HOME/share/PLI/VCS/LINUX64/novas.tab', 'VERDI_HOME/share/PLI/VCS/LINUX64/pli.a'):
+            path = self.base / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        # Record the licensed tools' invocations. SWIG, Ninja and the SDK copy run normally.
+        for name in ('syscan', 'vlogan', 'vcs'):
+            tool = tools / name
+            tool.write_text('''#!/usr/bin/env python3
+from pathlib import Path
+import json, subprocess, sys
+name = Path(sys.argv[0]).name
+with open('calls', 'a') as log:
+    print(json.dumps([name, *sys.argv[1:]]), file=log)
+if name == 'vcs':
+    subprocess.run(['cc', '-shared', '-x', 'c', '/dev/null', '-o', sys.argv[sys.argv.index('-o') + 1]], check=True)
+''')
+            tool.chmod(0o755)
+        self.command(['make', '-j2', 'comp', 'copy_xspcomm'], env=env)
+        calls = self.project / 'calls'
+        first = calls.read_text()
+        self.assertEqual([json.loads(line)[0] for line in first.splitlines()], ['syscan', 'vlogan', 'vcs'])
+        self.assertTrue((self.project / 'adder_trans/tlm_pbsb.py').is_file())
+        copied = self.project / 'adder_trans/xspcomm/__init__.py'
+        copied.unlink()
+        self.command(['make', 'comp', 'copy_xspcomm'], env=env)
+        self.assertTrue(copied.is_file())
+        self.assertEqual(calls.read_text(), first)
+        transaction.touch()
+        self.command(['make', 'comp'], env=env)
+        self.assertEqual([json.loads(line)[0] for line in calls.read_text()[len(first):].splitlines()], ['vlogan', 'vcs'])
+        (self.project / 'example.py').write_text('raise SystemExit(42)\n')
+        self.command(['make', 'run'], env=env, success=False)
+
+
+if __name__ == '__main__':
+    unittest.main()
