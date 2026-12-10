@@ -44,8 +44,8 @@ page agree. UVM transaction templates are rendered by `src/parser/uvm.cpp` from 
 
 | Tag | Type | Description | Producers | Used by |
 |---|---|---|---|---|
-| `__SIMULATOR__` | `enum` | Selected simulator: `verilator`, `vcs`, `uvs` or `gsim`. | `golang`, `java`, `lib` +4 | `golang/dut.i`, `java/dut.i`, `lib/build.ninja` +15 |
-| `__TARGET_LANGUAGE__` | `enum` | Language of the generated host project. | `lib` | `lib/build.ninja`, `lib/rules/discover_build_inputs.py`, `lib/rules/language_binding_and_packaging.ninja` +1 |
+| `__SIMULATOR__` | `enum` | Selected simulator: `verilator`, `vcs`, `uvs` or `gsim`. | `golang`, `java`, `lib` +4 | `golang/dut.i`, `java/dut.i`, `lib/build.ninja` +17 |
+| `__TARGET_LANGUAGE__` | `enum` | Language of the generated host project. | `lib` | `lib/build.ninja`, `lib/rules/discover_build_inputs.py`, `lib/rules/project.json` +2 |
 | `__VFLAG__` | `string` | Simulator flags forwarded to the generated build. | `lib` | `lib/rules/project.json` |
 | `__CFLAG__` | `string` | C/C++ compiler flags forwarded to the generated build. | `lib` | `lib/rules/project.json` |
 | `__BUILD_THREADS__` | `string` | Parallel build job count, or a shell expression when the option is unset. | `lib` | `lib/Makefile` |
@@ -76,11 +76,11 @@ page agree. UVM transaction templates are rendered by `src/parser/uvm.cpp` from 
 |---|---|---|---|---|
 | `__XSPCOMM_LIB__` | `path` | Directory containing the xspcomm shared library. | `cpp`, `golang`, `java` +5 | `lib/build.ninja`, `lib/rules/project.json`, `mem_direct/standalone.py` |
 | `__XSPCOMM_INCLUDE__` | `path` | xspcomm C++ include directory. | `cpp`, `lib`, `mem_direct` | `lib/build.ninja`, `lib/rules/project.json`, `mem_direct/standalone.py` |
-| `__XSPCOMM_JAR__` | `path` | xspcomm Java/Scala jar path. | `java`, `lib`, `scala` | `lib/rules/language_binding_and_packaging.ninja`, `lib/rules/project.json` |
-| `__XSPCOMM_PYTHON__` | `path` | xspcomm Python package path. | `lib`, `python` | `lib/rules/language_binding_and_packaging.ninja`, `lib/rules/project.json` |
-| `__XSPCOMM_LUA__` | `path` | xspcomm Lua module path. | `lib`, `lua` | `lib/rules/language_binding_and_packaging.ninja`, `lib/rules/project.json` |
-| `__XSPCOMM_GOLANG__` | `path` | xspcomm Go package path. | `golang`, `lib` | `lib/rules/language_binding_and_packaging.ninja`, `lib/rules/project.json` |
-| `__COPY_XSPCOMM_LIB__` | `bool` | Copy the xspcomm library and headers into the generated project. | `cpp`, `golang`, `java` +4 | `lib/rules/discover_build_inputs.py`, `lib/rules/language_binding_and_packaging.ninja`, `lib/rules/project.json` |
+| `__XSPCOMM_JAR__` | `path` | xspcomm Java/Scala jar path. | `java`, `lib`, `scala` | `lib/rules/project.json`, `ninja_bindings/java_and_scala.ninja` |
+| `__XSPCOMM_PYTHON__` | `path` | xspcomm Python package path. | `lib`, `python` | `lib/rules/project.json`, `ninja_bindings/python.ninja` |
+| `__XSPCOMM_LUA__` | `path` | xspcomm Lua module path. | `lib`, `lua` | `lib/rules/project.json`, `ninja_bindings/lua.ninja` |
+| `__XSPCOMM_GOLANG__` | `path` | xspcomm Go package path. | `golang`, `lib` | `lib/rules/project.json`, `ninja_bindings/golang.ninja` |
+| `__COPY_XSPCOMM_LIB__` | `bool` | Copy the xspcomm library and headers into the generated project. | `cpp`, `golang`, `java` +4 | `lib/rules/discover_build_inputs.py`, `lib/rules/project.json`, `ninja_bindings/java_and_scala.ninja` |
 
 ## data — structured values consumed by loops (4)
 

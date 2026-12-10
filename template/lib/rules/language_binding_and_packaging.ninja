@@ -1,141 +1,20 @@
-# Build and package the selected language binding. SDK files and simulator sidecars
-# are listed in rules/discovered_sources_and_sdk_files.ninja.
+# Copy the DUT libraries into the binding's package directory.
 build $stage/$libname: copy build/$libname
-## if __SIMULATOR__ == "vcs"
-vendor_binding_libs = -lDPI$top -L$vcs_lib -Wl,-rpath,$vcs_lib -Wl,--no-as-needed -rdynamic -Wl,--whole-archive -lvcsucli -Wl,--no-whole-archive -luclinative -lvirsim -lerrorinf -lsnpsmalloc -lvfs -lvcsnew -lsimprofile
-## else if __SIMULATOR__ == "uvs"
-vendor_binding_libs = -lDPI$top
-## endif
-binding_libs = -L$stage -lUT$top $sdk_link -Wl,-rpath,$origin $sdk_rpath -Wl,-rpath,$origin/xspcomm $vendor_binding_libs -ldl
 ## if __SIMULATOR__ == "vcs" or __SIMULATOR__ == "uvs"
 build $stage/libDPI$top.so: copy build/libDPI$top.so
 build binding-libs: phony $stage/$libname $stage/libDPI$top.so
 ## else
 build binding-libs: phony $stage/$libname
 ## endif
-
 ## if __SIMULATOR__ == "vcs"
+vendor_binding_libs = -lDPI$top -L$vcs_lib -Wl,-rpath,$vcs_lib -Wl,--no-as-needed -rdynamic $
+    -Wl,--whole-archive -lvcsucli -Wl,--no-whole-archive -luclinative -lvirsim -lerrorinf -lsnpsmalloc -lvfs -lvcsnew -lsimprofile
 build build/coverage/vcs_uncover.o: cxx coverage/vcs_uncover.cpp
 build coverage/coverage: link build/coverage/vcs_uncover.o
   libs = -L$vcs_lib -lucapi -Wl,-rpath,$vcs_lib
+## else if __SIMULATOR__ == "uvs"
+vendor_binding_libs = -lDPI$top
 ## endif
-## if __TARGET_LANGUAGE__ == "cpp"
-build example.cpp: copy cpp/example.cpp
-build $pkg/$ut.hpp: copy cpp/dut.hpp
-build $pkg/$ut.cpp: copy cpp/dut.cpp
-## if __SIMULATOR__ != "gsim"
-build $pkg/${ut}_dpi.hpp: copy $dpi_header
-build cpp-headers: phony $pkg/$ut.hpp $pkg/${ut}_dpi.hpp
-## else
-build cpp-headers: phony $pkg/$ut.hpp runtime-files
-## endif
-build build/binding/dut.o: cxx $pkg/$ut.cpp | cpp-headers
-  extra = -I$pkg -DENABLE_XCOROUTINE=true
-build build/binding/example.o: cxx example.cpp | cpp-headers
-  extra = -I$pkg -DENABLE_XCOROUTINE=true
-build $pkg/UT${top}_example: link build/binding/dut.o build/binding/example.o | binding-libs link-inputs
-  libs = $binding_libs
-build package: phony $pkg/UT${top}_example $database runtime-files
-test_command = ./$pkg/UT${top}_example
-## else
-## if __TARGET_LANGUAGE__ == "python"
-build example.py: copy python/example.py
-build $pkg/__init__.py: copy python/dut.py
-proxy = $stage/lib$ut.py
-extension = $stage/_$ut.so
-swig_args = -python -interface _$ut
-rule headers
-  command = $interpreter -c 'import shlex, sysconfig; dirs = [sysconfig.get_path(k) for k in ("include", "platinclude")]; $
-      print(shlex.join(["-I" + d for d in dict.fromkeys(dirs)]))' > $out.tmp && mv $out.tmp $out
-  description = Find Python headers
-build package: phony $extension $proxy $pkg/__init__.py $database runtime-files example.py
-test_command = env PYTHONPATH={{ninja_arg(__XSPCOMM_PYTHON__)}}/..:"$$PYTHONPATH" $interpreter example.py
-## else if __TARGET_LANGUAGE__ == "golang"
-build example.go: copy golang/example.go
-build $stage/${ut}_Wrapper.go: copy golang/dut.go
-build $stage/go.mod: copy golang/go.mod
-proxy = $stage/$ut.go
-extension = $stage/$ut.so
-swig_args = -go -intgosize 64 -module $ut
-build package: phony $extension $proxy $stage/${ut}_Wrapper.go $stage/go.mod $database runtime-files example.go
-test_command = env GO111MODULE=off GOPATH="$$PWD/$pkg/golang":{{ninja_arg(__XSPCOMM_GOLANG__)}} go run example.go
-## else if __TARGET_LANGUAGE__ == "lua"
-build example.lua: copy lua/example.lua
-build $pkg/$ut.lua: copy lua/dut.lua
-extension = $stage/_$ut.so
-swig_args = -lua
-rule headers
-  command = version=$$(lua -e 'print(_VERSION:match("[%d.]+"))') && $
-      for pc in lua$$version lua-$$version lua; do if pkg-config --exists "$$pc"; then pkg-config --cflags "$$pc" > $out.tmp && mv $out.tmp $out; exit $$?; fi; done; exit 1
-  description = Find Lua headers
-build package: phony $extension $pkg/$ut.lua $database runtime-files example.lua
-test_command = env LUA_PATH={{ninja_arg(__XSPCOMM_LUA__)}}/'?.lua;;' lua example.lua
-## else
-# SWIG determines the number of Java source files. Keep them in one archive so
-# removed classes cannot leak into the next package and missing inputs regenerate.
-extension = $stage/lib$ut.{% if __SHARED_LIB_SUFFIX__ == "dylib" %}jnilib{% else %}so{% endif %}
-proxy = build/binding/java-sources.zip
-swig_args = -java -package com.ut.$top
-sdk_arg = {{ninja_arg(__XSPCOMM_JAR__)}}
-sdk_jar = {{ninja_path("", __XSPCOMM_JAR__)}}
-## if __COPY_XSPCOMM_LIB__
-build $pkg/xspcomm-$lang.jar: copy $sdk_jar
-## endif
-rule swig_jvm
-  command = work=$$(mktemp -d build/binding/java.XXXXXX) && trap 'rm -rf "$$work"' EXIT && $
-      swig -c++ $swig_args -I. -Ibuild/binding -MMD -MF build/binding/swig.d -MT $out -outdir "$$work" -o $out $in && $
-      jar cfM $proxy.tmp -C "$$work" . && mv $proxy.tmp $proxy
-  depfile = build/binding/swig.d
-  deps = gcc
-  description = SWIG $in
-## if __SIMULATOR__ != "gsim"
-build build/binding/${ut}_dpi.hpp: copy $dpi_header
-## endif
-build build/binding/wrapper.cpp | $proxy: swig_jvm $lang/dut.i | dut_base.hpp{% if __SIMULATOR__ != "gsim" %} build/binding/${ut}_dpi.hpp{% endif %}
-## if __TARGET_LANGUAGE__ == "scala"
-build build/binding/Java$ut.java: copy scala/dut.java
-build build/binding/$ut.scala: copy scala/dut.scala
-build example.scala: copy scala/example.scala
-## else
-build build/binding/$ut.java: copy java/dut.java
-build example.java: copy java/example.java
-## endif
-rule jvm_package
-  command = work=$$(mktemp -d build/classes.XXXXXX) && trap 'rm -rf "$$work"' EXIT && mkdir "$$work/src" "$$work/classes" && $
-      (cd "$$work/src" && jar xf "$$OLDPWD/$proxy") && $
-## if __TARGET_LANGUAGE__ == "scala"
-      javac -d "$$work/classes" -cp $sdk_arg "$$work/src/"*.java build/binding/Java$ut.java && $
-      scalac -d "$$work/classes" -classpath "$$work/classes":$sdk_arg build/binding/$ut.scala example.scala && $
-## else
-      javac -d "$$work/classes" -cp $sdk_arg "$$work/src/"*.java build/binding/$ut.java example.java && $
-## endif
-      cp $database "$$work/classes/$top.xscfg" && $
-      jar cfm $out.tmp $lang/MANIFEST.MF -C "$$work/classes" . -C $stage . && mv $out.tmp $out
-  description = JAR $out
-jarfile = $pkg/${ut}-$lang.jar
-build $jarfile: jvm_package $proxy $extension $database $lang/MANIFEST.MF {% if __TARGET_LANGUAGE__ == "scala" %}build/binding/Java$ut.java build/binding/$ut.scala example.scala{% else %}build/binding/$ut.java example.java{% endif %} | runtime-files binding-libs $sdk_jar{% if __COPY_XSPCOMM_LIB__ %} $pkg/xspcomm-$lang.jar{% endif %}
-build package: phony $jarfile
-test_command = $lang -cp $sdk_arg:$jarfile {% if __TARGET_LANGUAGE__ == "java" %}-ea {% endif %}com.ut.example
-## endif
-
-## if __TARGET_LANGUAGE__ != "java" and __TARGET_LANGUAGE__ != "scala"
-rule swig
-  command = mkdir -p $stage && swig -c++ $swig_args -I. -I$stage -MMD -MF build/binding/swig.d -MT $out -outdir $stage -o $out $in
-  depfile = build/binding/swig.d
-  deps = gcc
-  description = SWIG $in
-build build/binding/wrapper.cpp{% if __TARGET_LANGUAGE__ != "lua" %} | $proxy{% endif %}: swig $lang/dut.i | dut_base.hpp
-## endif
-## if __TARGET_LANGUAGE__ == "lua" or __TARGET_LANGUAGE__ == "python"
-build build/binding/includes.rsp: headers
-binding_includes = @build/binding/includes.rsp
-## endif
-build build/binding/wrapper.o: cxx build/binding/wrapper.cpp {% if __TARGET_LANGUAGE__ == "lua" or __TARGET_LANGUAGE__ == "python" %}| build/binding/includes.rsp {% endif %}|| build/model.json
-  extra = -I$stage -Ibuild/binding -DENABLE_XCOROUTINE=true $binding_includes
-build $extension: shared build/binding/wrapper.o | binding-libs link-inputs
-  libs = $binding_libs
-## endif
-
-build test: run package
-  cmd = $test_command
-  label = Test $ut
+binding_libs = -L$stage -lUT$top $sdk_link -Wl,-rpath,$origin $sdk_rpath -Wl,-rpath,$origin/xspcomm $vendor_binding_libs -ldl
+{# Picker expands template/ninja_bindings/<language>.ninja here. Java and Scala share java_and_scala.ninja. #}
+## include "selected_language_binding"

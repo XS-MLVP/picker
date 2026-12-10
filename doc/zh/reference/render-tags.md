@@ -43,8 +43,8 @@
 
 | 变量 | 类型 | 说明 | 生产者 | 使用方 |
 |---|---|---|---|---|
-| `__SIMULATOR__` | `enum` | 所选模拟器：`verilator`、`vcs`、`uvs` 或 `gsim`。 | `golang`, `java`, `lib` +4 | `golang/dut.i`, `java/dut.i`, `lib/build.ninja` +15 |
-| `__TARGET_LANGUAGE__` | `enum` | 生成宿主工程的目标语言。 | `lib` | `lib/build.ninja`, `lib/rules/discover_build_inputs.py`, `lib/rules/language_binding_and_packaging.ninja` +1 |
+| `__SIMULATOR__` | `enum` | 所选模拟器：`verilator`、`vcs`、`uvs` 或 `gsim`。 | `golang`, `java`, `lib` +4 | `golang/dut.i`, `java/dut.i`, `lib/build.ninja` +17 |
+| `__TARGET_LANGUAGE__` | `enum` | 生成宿主工程的目标语言。 | `lib` | `lib/build.ninja`, `lib/rules/discover_build_inputs.py`, `lib/rules/project.json` +2 |
 | `__VFLAG__` | `string` | 传给生成工程构建的模拟器参数。 | `lib` | `lib/rules/project.json` |
 | `__CFLAG__` | `string` | 传给生成工程构建的 C/C++ 编译参数。 | `lib` | `lib/rules/project.json` |
 | `__BUILD_THREADS__` | `string` | 并行构建任务数；未指定时是探测 CPU 核数的 shell 表达式。 | `lib` | `lib/Makefile` |
@@ -75,11 +75,11 @@
 |---|---|---|---|---|
 | `__XSPCOMM_LIB__` | `path` | xspcomm 动态库所在目录。 | `cpp`, `golang`, `java` +5 | `lib/build.ninja`, `lib/rules/project.json`, `mem_direct/standalone.py` |
 | `__XSPCOMM_INCLUDE__` | `path` | xspcomm C++ 头文件目录。 | `cpp`, `lib`, `mem_direct` | `lib/build.ninja`, `lib/rules/project.json`, `mem_direct/standalone.py` |
-| `__XSPCOMM_JAR__` | `path` | xspcomm 的 Java/Scala jar 路径。 | `java`, `lib`, `scala` | `lib/rules/language_binding_and_packaging.ninja`, `lib/rules/project.json` |
-| `__XSPCOMM_PYTHON__` | `path` | xspcomm 的 Python 包路径。 | `lib`, `python` | `lib/rules/language_binding_and_packaging.ninja`, `lib/rules/project.json` |
-| `__XSPCOMM_LUA__` | `path` | xspcomm 的 Lua 模块路径。 | `lib`, `lua` | `lib/rules/language_binding_and_packaging.ninja`, `lib/rules/project.json` |
-| `__XSPCOMM_GOLANG__` | `path` | xspcomm 的 Go 包路径。 | `golang`, `lib` | `lib/rules/language_binding_and_packaging.ninja`, `lib/rules/project.json` |
-| `__COPY_XSPCOMM_LIB__` | `bool` | 是否把 xspcomm 库和头文件复制到生成工程中。 | `cpp`, `golang`, `java` +4 | `lib/rules/discover_build_inputs.py`, `lib/rules/language_binding_and_packaging.ninja`, `lib/rules/project.json` |
+| `__XSPCOMM_JAR__` | `path` | xspcomm 的 Java/Scala jar 路径。 | `java`, `lib`, `scala` | `lib/rules/project.json`, `ninja_bindings/java_and_scala.ninja` |
+| `__XSPCOMM_PYTHON__` | `path` | xspcomm 的 Python 包路径。 | `lib`, `python` | `lib/rules/project.json`, `ninja_bindings/python.ninja` |
+| `__XSPCOMM_LUA__` | `path` | xspcomm 的 Lua 模块路径。 | `lib`, `lua` | `lib/rules/project.json`, `ninja_bindings/lua.ninja` |
+| `__XSPCOMM_GOLANG__` | `path` | xspcomm 的 Go 包路径。 | `golang`, `lib` | `lib/rules/project.json`, `ninja_bindings/golang.ninja` |
+| `__COPY_XSPCOMM_LIB__` | `bool` | 是否把 xspcomm 库和头文件复制到生成工程中。 | `cpp`, `golang`, `java` +4 | `lib/rules/discover_build_inputs.py`, `lib/rules/project.json`, `ninja_bindings/java_and_scala.ninja` |
 
 ## data — 模板循环使用的结构化数据 (4)
 

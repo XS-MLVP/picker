@@ -1,0 +1,21 @@
+build example.cpp: copy cpp/example.cpp
+build $pkg/$ut.hpp: copy cpp/dut.hpp
+build $pkg/$ut.cpp: copy cpp/dut.cpp
+## if __SIMULATOR__ == "gsim"
+build cpp-headers: phony $pkg/$ut.hpp runtime-files
+## else
+build $pkg/${ut}_dpi.hpp: copy $dpi_header
+build cpp-headers: phony $pkg/$ut.hpp $pkg/${ut}_dpi.hpp
+## endif
+
+build build/binding/dut.o: cxx $pkg/$ut.cpp | cpp-headers
+  extra = -I$pkg -DENABLE_XCOROUTINE=true
+build build/binding/example.o: cxx example.cpp | cpp-headers
+  extra = -I$pkg -DENABLE_XCOROUTINE=true
+build $pkg/UT${top}_example: link build/binding/dut.o build/binding/example.o | binding-libs link-inputs
+  libs = $binding_libs
+
+build package: phony $pkg/UT${top}_example $database runtime-files
+build test: run package
+  cmd = ./$pkg/UT${top}_example
+  label = Test $ut

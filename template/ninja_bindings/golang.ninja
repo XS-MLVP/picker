@@ -1,0 +1,13 @@
+proxy = $stage/$ut.go
+extension = $stage/$ut.so
+swig_args = -go -intgosize 64 -module $ut
+
+## include "swig_native_extension.ninja"
+
+build example.go: copy golang/example.go
+build $stage/${ut}_Wrapper.go: copy golang/dut.go
+build $stage/go.mod: copy golang/go.mod
+build package: phony $extension $proxy $stage/${ut}_Wrapper.go $stage/go.mod $database runtime-files example.go
+build test: run package
+  cmd = env GO111MODULE=off GOPATH="$$PWD/$pkg/golang":{{ninja_arg(__XSPCOMM_GOLANG__)}} go run example.go
+  label = Test $ut

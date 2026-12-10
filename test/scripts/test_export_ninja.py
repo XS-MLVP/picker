@@ -127,8 +127,15 @@ sidecar = Path(str(lib) + suffix); sidecar.mkdir(exist_ok=True)
         shutil.copytree(ROOT / 'template', templates)
         with (templates / 'mem_direct/gen_addr.hpp').open('a') as header:
             header.write('\n// Custom address template\n')
+        with (templates / 'ninja_bindings/python.ninja').open('a') as binding:
+            binding.write('\n# Custom Python binding\n')
+        (templates / 'ninja_bindings/java_and_scala.ninja').unlink()
         self.command([PICKER, 'export', fir, '--sim', 'gsim', '--rw', 'mem_direct', '--sname', 'Sum',
                       '--sdir', templates, '--tdir', self.project, '--autobuild', 'false'], self.base)
+        binding_rules = (self.project / 'rules/language_binding_and_packaging.ninja').read_text()
+        self.assertIn('# Custom Python binding', binding_rules)
+        self.assertIn('swig -c++', binding_rules)
+        self.assertFalse((self.project / 'ninja_bindings').exists())
         # Exercise the GSIM adapter and native offset packaging against a small
         # fixture in the same generated C++ format used by the layout tests.
         header = self.base / 'Sum.h'

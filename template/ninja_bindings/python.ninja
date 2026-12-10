@@ -1,0 +1,18 @@
+proxy = $stage/lib$ut.py
+extension = $stage/_$ut.so
+swig_args = -python -interface _$ut
+
+# Query the interpreter that will import the extension, including an active venv.
+rule headers
+  command = $interpreter -c 'import shlex, sysconfig; dirs = [sysconfig.get_path(k) for k in ("include", "platinclude")]; $
+      print(shlex.join(["-I" + d for d in dict.fromkeys(dirs)]))' > $out.tmp && mv $out.tmp $out
+  description = Find Python headers
+
+## include "swig_native_extension.ninja"
+
+build example.py: copy python/example.py
+build $pkg/__init__.py: copy python/dut.py
+build package: phony $extension $proxy $pkg/__init__.py $database runtime-files example.py
+build test: run package
+  cmd = env PYTHONPATH={{ninja_arg(__XSPCOMM_PYTHON__)}}/..:"$$PYTHONPATH" $interpreter example.py
+  label = Test $ut

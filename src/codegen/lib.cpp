@@ -691,9 +691,17 @@ namespace picker { namespace codegen {
             if (opts.language == "python") data[tags::xspcomm_python] = get_xcomm_lib("python/xspcomm", error);
             if (opts.language == "golang") data[tags::xspcomm_golang] = get_xcomm_lib("golang", error);
             if (opts.language == "lua") data[tags::xspcomm_lua] = get_xcomm_lib("lua", error);
-            if (opts.language == "java" || opts.language == "scala")
-                data[tags::xspcomm_jar] = get_xcomm_lib(opts.language + "/xspcomm-" + opts.language + ".jar", error);
+            const bool jvm = opts.language == "java" || opts.language == "scala";
+            if (jvm) data[tags::xspcomm_jar] = get_xcomm_lib(opts.language + "/xspcomm-" + opts.language + ".jar", error);
             register_build_renderers(env);
+
+            // Inja parses file includes even in inactive branches. Resolve this
+            // include on demand so a custom --sdir needs only the selected binding.
+            const auto binding_name = jvm ? "java_and_scala" : opts.language;
+            const auto binding_path = opts.source_dir + "/ninja_bindings/" + binding_name + ".ninja";
+            env.set_include_callback([&env, binding_path](const std::string &directory, const std::string &name) {
+                return env.parse_template(name == "selected_language_binding" ? binding_path : directory + name);
+            });
         }
         recursive_render(src_dir, dst_dir, data, env);
         if (ninja_build && opts.rw_type == picker::SignalAccessType::MEM_DIRECT)

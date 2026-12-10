@@ -1,0 +1,67 @@
+## if __SHARED_LIB_SUFFIX__ == "dylib"
+extension = $stage/lib$ut.jnilib
+## else
+extension = $stage/lib$ut.so
+## endif
+java_sources = build/binding/java-sources.zip
+sdk_arg = {{ninja_arg(__XSPCOMM_JAR__)}}
+sdk_jar = {{ninja_path("", __XSPCOMM_JAR__)}}
+## if __COPY_XSPCOMM_LIB__
+build $pkg/xspcomm-$lang.jar: copy $sdk_jar
+## endif
+
+# SWIG chooses how many Java files to emit. Archive the exact set for javac.
+rule swig_jvm
+  command = work=$$(mktemp -d build/binding/java.XXXXXX) && trap 'rm -rf "$$work"' EXIT && $
+      swig -c++ -java -package com.ut.$top -I. -Ibuild/binding -MMD -MF build/binding/swig.d $
+      -MT $out -outdir "$$work" -o $out $in && jar cfM $java_sources.tmp -C "$$work" . && mv $java_sources.tmp $java_sources
+  depfile = build/binding/swig.d
+  deps = gcc
+  description = SWIG $in
+## if __SIMULATOR__ == "gsim"
+build build/binding/wrapper.cpp | $java_sources: swig_jvm $lang/dut.i | dut_base.hpp
+## else
+build build/binding/${ut}_dpi.hpp: copy $dpi_header
+build build/binding/wrapper.cpp | $java_sources: swig_jvm $lang/dut.i | dut_base.hpp build/binding/${ut}_dpi.hpp
+## endif
+
+build build/binding/wrapper.o: cxx build/binding/wrapper.cpp || build/model.json
+  extra = -I$stage -Ibuild/binding -DENABLE_XCOROUTINE=true $binding_includes
+build $extension: shared build/binding/wrapper.o | binding-libs link-inputs
+  libs = $binding_libs
+
+## if __TARGET_LANGUAGE__ == "scala"
+build build/binding/Java$ut.java: copy scala/dut.java
+build build/binding/$ut.scala: copy scala/dut.scala
+build example.scala: copy scala/example.scala
+## else
+build build/binding/$ut.java: copy java/dut.java
+build example.java: copy java/example.java
+## endif
+
+# Compile into a fresh classes directory so removed classes cannot enter the JAR.
+rule jvm_package
+  command = work=$$(mktemp -d build/classes.XXXXXX) && trap 'rm -rf "$$work"' EXIT && $
+      mkdir "$$work/src" "$$work/classes" && (cd "$$work/src" && jar xf "$$OLDPWD/$java_sources") && $
+## if __TARGET_LANGUAGE__ == "scala"
+      javac -d "$$work/classes" -cp $sdk_arg "$$work/src/"*.java build/binding/Java$ut.java && $
+      scalac -d "$$work/classes" -classpath "$$work/classes":$sdk_arg build/binding/$ut.scala example.scala && $
+## else
+      javac -d "$$work/classes" -cp $sdk_arg "$$work/src/"*.java build/binding/$ut.java example.java && $
+## endif
+      cp $database "$$work/classes/$top.xscfg" && $
+      jar cfm $out.tmp $lang/MANIFEST.MF -C "$$work/classes" . -C $stage . && mv $out.tmp $out
+  description = JAR $out
+jarfile = $pkg/${ut}-$lang.jar
+build $jarfile: jvm_package $java_sources $extension $database $lang/MANIFEST.MF $
+## if __TARGET_LANGUAGE__ == "scala"
+    build/binding/Java$ut.java build/binding/$ut.scala example.scala $
+## else
+    build/binding/$ut.java example.java $
+## endif
+    | runtime-files binding-libs $sdk_jar{% if __COPY_XSPCOMM_LIB__ %} $pkg/xspcomm-$lang.jar{% endif %}
+
+build package: phony $jarfile
+build test: run package
+  cmd = $lang -cp $sdk_arg:$jarfile {% if __TARGET_LANGUAGE__ == "java" %}-ea {% endif %}com.ut.example
+  label = Test $ut
