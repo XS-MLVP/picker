@@ -18,14 +18,13 @@ To use a different Python package name, such as `Arithmetic`, add `--tname Arith
 
 ### Incremental builds
 
-The generated `Makefile` names the package directory, the files you will use, and the example to edit. Open `build.ninja` for the simulator command, the DUT library and, for `mem_direct`, the address probe. It includes these files from `rules/`.
+The generated `Makefile` points to the selected language package. For a Python export, open `python/build.ninja` for the SWIG command, native extension, package contents and test. Edit `python/example.py` to change what `make test` runs. The top-level `build.ninja` builds the simulator model, DUT library and `mem_direct` address probe, and includes `python/build.ninja` directly.
 
-- `compile_and_link_rules.ninja`: compiler, archiver and linker commands.
-- `language_binding_and_packaging.ninja`: binding, packaging and test steps for the selected language.
-- `toolchain_and_make_overrides.ninja`: local tool paths and Make overrides recorded at build time.
-- `discovered_sources_and_sdk_files.ninja`: generated at build time by `discover_build_inputs.py`. It lists model sources, `mem_direct` address-probe shards and SDK files to deliver.
+- `rules/compile_and_link_rules.ninja` defines the common compiler, archiver and linker commands.
+- `rules/toolchain_and_make_overrides.ninja` records local tools and Make overrides.
+- `python/build_inputs.json` identifies the interpreter and SDK files the package needs. At build time `rules/discovered_sources_and_sdk_files.ninja` lists the discovered files, model sources and address probes.
 
-The first two files are readable immediately after export. Running `ninja` directly also performs first-time setup.
+The package's build rules are readable immediately after export. Running `ninja` directly also performs first-time setup.
 
 Edit `config.ninja` to set `cxx`, `cxxflags`, `ldflags`, `ldlibs`, `simflags` or the model optimization levels `opt_fast`, `opt_slow`, `opt_global`.
 

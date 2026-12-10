@@ -179,6 +179,7 @@ namespace codegen {
         data[tags::xspcomm_include]   = include_location;
         data[tags::top_module_name]   = dst_module_name;
         data[tags::shared_lib_suffix] = get_shared_lib_suffix();
+        data[tags::simulator]         = opts.sim;
 
         data[tags::xdata_declaration]  = xdata_declaration;
         data[tags::xdata_init]         = xdata_init;
@@ -193,6 +194,7 @@ namespace codegen {
         // Render
         configure_array_bindings(external_pin, opts, data);
         inja::Environment env;
+        register_build_renderers(env);
         recursive_render(src_dir, dst_dir, data, env);
     }
 } // namespace codegen

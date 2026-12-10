@@ -102,13 +102,15 @@ namespace picker { namespace codegen {
         return false;
     }
 
-    void recursive_render(std::string &src_dir, std::string &dst_dir, nlohmann::json &data, inja::Environment &env)
+    static void render_directory(const std::string &src_dir, const std::string &dst_dir, nlohmann::json &data,
+                                 inja::Environment &env, const std::filesystem::path &skip_file)
     {
         if (!std::filesystem::create_directories(dst_dir)) {
             PK_FATAL("Create: %s fail, please check if it is already exists", dst_dir.c_str());
         };
         // Render all files in src_dir to dst_dir
         for (const auto &entry : std::filesystem::directory_iterator(src_dir)) {
+            if (entry.path() == skip_file) continue;
             if (entry.is_regular_file()) {
                 std::string src_filename, dst_filename, dst_file_content;
                 src_filename = entry.path().filename().string();
@@ -125,9 +127,14 @@ namespace picker { namespace codegen {
                 std::string src_sub_dir, dst_sub_dir;
                 src_sub_dir = entry.path().string();
                 dst_sub_dir = dst_dir + "/" + entry.path().filename().string();
-                recursive_render(src_sub_dir, dst_sub_dir, data, env);
+                render_directory(src_sub_dir, dst_sub_dir, data, env, skip_file);
             }
         }
+    }
+
+    void recursive_render(std::string &src_dir, std::string &dst_dir, nlohmann::json &data, inja::Environment &env)
+    {
+        render_directory(src_dir, dst_dir, data, env, {});
     }
 
     static std::string quote_entry(const std::string &entry)
@@ -163,6 +170,22 @@ namespace picker { namespace codegen {
         std::string source; // path as given on the command line
         std::string name;   // unique name inside the export directory
     };
+
+    // Older custom --sdir trees expand binding rules in the DUT template's environment.
+    static void configure_legacy_binding(const export_opts &opts, nlohmann::json &data, inja::Environment &env)
+    {
+        std::string error;
+        if (opts.language == "python") data[tags::xspcomm_python] = get_xcomm_lib("python/xspcomm", error);
+        if (opts.language == "golang") data[tags::xspcomm_golang] = get_xcomm_lib("golang", error);
+        if (opts.language == "lua") data[tags::xspcomm_lua] = get_xcomm_lib("lua", error);
+        const bool jvm = opts.language == "java" || opts.language == "scala";
+        if (jvm) data[tags::xspcomm_jar] = get_xcomm_lib(opts.language + "/xspcomm-" + opts.language + ".jar", error);
+        const auto binding_name = jvm ? "java_and_scala" : opts.language;
+        const auto binding_path = opts.source_dir + "/ninja_bindings/" + binding_name + ".ninja";
+        env.set_include_callback([&env, binding_path](const std::string &directory, const std::string &name) {
+            return env.parse_template(name == "selected_language_binding" ? binding_path : directory + name);
+        });
+    }
 
     // The simulator only reads the export directory, so every positional RTL
     // source is copied there. Keep the original basename (the suffix selects
@@ -683,27 +706,22 @@ namespace picker { namespace codegen {
         data[tags::config_model_id] = model_id;
         const bool ninja_build = std::filesystem::is_regular_file(src_dir + "/build.ninja")
                                  && std::filesystem::is_regular_file(src_dir + "/rules/project.json");
+        std::filesystem::path obsolete_binding;
         if (ninja_build) {
             std::string error;
             data[tags::xspcomm_include] = get_xcomm_lib("include", error);
             data[tags::xspcomm_lib] = get_xcomm_lib("lib", error);
             data[tags::copy_xspcomm_lib] = opts.cp_lib;
-            if (opts.language == "python") data[tags::xspcomm_python] = get_xcomm_lib("python/xspcomm", error);
-            if (opts.language == "golang") data[tags::xspcomm_golang] = get_xcomm_lib("golang", error);
-            if (opts.language == "lua") data[tags::xspcomm_lua] = get_xcomm_lib("lua", error);
-            const bool jvm = opts.language == "java" || opts.language == "scala";
-            if (jvm) data[tags::xspcomm_jar] = get_xcomm_lib(opts.language + "/xspcomm-" + opts.language + ".jar", error);
             register_build_renderers(env);
 
-            // Inja parses file includes even in inactive branches. Resolve this
-            // include on demand so a custom --sdir needs only the selected binding.
-            const auto binding_name = jvm ? "java_and_scala" : opts.language;
-            const auto binding_path = opts.source_dir + "/ninja_bindings/" + binding_name + ".ninja";
-            env.set_include_callback([&env, binding_path](const std::string &directory, const std::string &name) {
-                return env.parse_template(name == "selected_language_binding" ? binding_path : directory + name);
-            });
+            if (std::filesystem::is_regular_file(opts.source_dir + "/" + opts.language + "/build.ninja")) {
+                // An in-place installation can leave this obsolete template on disk.
+                obsolete_binding = std::filesystem::path(src_dir) / "rules/language_binding_and_packaging.ninja";
+            } else {
+                configure_legacy_binding(opts, data, env);
+            }
         }
-        recursive_render(src_dir, dst_dir, data, env);
+        render_directory(src_dir, dst_dir, data, env, obsolete_binding);
         if (ninja_build && opts.rw_type == picker::SignalAccessType::MEM_DIRECT)
             std::filesystem::copy_file(opts.source_dir + "/mem_direct/native.py", dst_dir + "/rules/native.py");
         config::db::Writer database{model_id};

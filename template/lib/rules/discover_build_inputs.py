@@ -36,7 +36,7 @@ def compiler_args(text):
     return compile_args, link_args, libraries
 
 
-def settings(cfg):
+def settings(cfg, package):
     env = os.environ
     def enabled(name):
         return env.get(name, str(cfg[name.lower()])).upper() in ('ON', 'TRUE', '1')
@@ -92,20 +92,19 @@ def settings(cfg):
     if cflags:
         values['vendor_cflags'] = ['{% if __SIMULATOR__ == "vcs" %}-CFLAGS{% else %}-cflags{% endif %}', cflags]
 ## endif
-## if __TARGET_LANGUAGE__ == "python"
-    interpreter = sys.executable
-    if env.get('VIRTUAL_ENV'):
-        venv = Path(env['VIRTUAL_ENV']) / 'bin/python3'
-        if venv.is_file():
-            interpreter = str(venv)
-    values['interpreter'] = [interpreter]
-## else if __TARGET_LANGUAGE__ == "java" or __TARGET_LANGUAGE__ == "scala"
-    home = env.get('JAVA_HOME')
-    javac = shutil.which('javac')
-    if home or javac:
-        jni = (Path(home) if home else Path(javac).resolve().parents[1]) / 'include'
-        values['jni_includes'] = ['-I' + str(jni), '-I' + str(jni / '{% if __SHARED_LIB_SUFFIX__ == "dylib" %}darwin{% else %}linux{% endif %}')]
-## endif
+    if package.get('python_interpreter'):
+        interpreter = sys.executable
+        if env.get('VIRTUAL_ENV'):
+            venv = Path(env['VIRTUAL_ENV']) / 'bin/python3'
+            if venv.is_file():
+                interpreter = str(venv)
+        values['interpreter'] = [interpreter]
+    if package.get('jni_headers'):
+        home = env.get('JAVA_HOME')
+        javac = shutil.which('javac')
+        if home or javac:
+            jni = (Path(home) if home else Path(javac).resolve().parents[1]) / 'include'
+            values['jni_includes'] = ['-I' + str(jni), '-I' + str(jni / '{% if __SHARED_LIB_SUFFIX__ == "dylib" %}darwin{% else %}linux{% endif %}')]
 ## if __RW_TYPE__ == "MEM_DIRECT"
     values['probe_ldlibs'] = flags(env.get('LDLIBS', ''))
     values['probe_settings'] = [env.get('MEM_DIRECT_PCH', 'auto'), int(env.get('PICKER_JOBS') or 0)]
@@ -119,15 +118,8 @@ def settings(cfg):
     write('rules/toolchain_and_make_overrides.ninja', '\n'.join(lines) + '\n')
 
 
-def discover(cfg, pkg, model, args):
+def discover(cfg, package, pkg, stage, model, args):
     top = cfg['top']
-## if __TARGET_LANGUAGE__ == "java" or __TARGET_LANGUAGE__ == "scala"
-    stage = Path('build/jvm')
-## else if __TARGET_LANGUAGE__ == "golang"
-    stage = pkg / 'golang/src' / ('UT_' + top)
-## else
-    stage = pkg
-## endif
     lines, delivered, directories = [], [], []
 
     def copy(src, dst):
@@ -142,35 +134,31 @@ def discover(cfg, pkg, model, args):
                 path = Path(root, name)
                 copy(path, dst / path.relative_to(src))
 
-## if __TARGET_LANGUAGE__ == "cpp"
     if pkg != Path('.'):
-        for name in ('dut_base.hpp', 'dut_type.hpp'):
+        for name in package.get('public_headers', []):
             copy(name, pkg / name)
-## endif
-## if __COPY_XSPCOMM_LIB__ and __TARGET_LANGUAGE__ != "java" and __TARGET_LANGUAGE__ != "scala"
-    sdk = Path(cfg['sdk'])
-    tree(sdk, pkg / '{% if __TARGET_LANGUAGE__ == "cpp" %}include{% else if __TARGET_LANGUAGE__ == "golang" %}golang{% else %}xspcomm{% endif %}')
-## if __TARGET_LANGUAGE__ == "cpp"
-    lib = Path(cfg['lib'])
-    directories.append(lib)
-    for so in sorted(lib.glob('libxspcomm.*')):
-        copy(so, pkg / so.name)
-## endif
-## endif
+    if cfg['copy_sdk']:
+        for source, destination in package.get('sdk_trees', {}).items():
+            tree(Path(source), pkg / destination)
+        for source, pattern in package.get('sdk_libraries', {}).items():
+            lib = Path(source)
+            directories.append(lib)
+            for so in sorted(lib.glob(pattern)):
+                copy(so, pkg / so.name)
 ## if __SIMULATOR__ == "vcs" or __SIMULATOR__ == "uvs"
     vendor = 'libDPI' + top + '.so.{% if __SIMULATOR__ == "vcs" %}daidir{% else %}db{% endif %}'
     tree(Path('build') / vendor, stage / vendor)
 ## if __SIMULATOR__ == "vcs"
-    if args.pop(0) == '1':
+    coverage, coverage_dir, *args = args
+    if coverage == '1':
         delivered.append('coverage/coverage')
-        tree(Path('build') / (top + '.vdb'), {% if __TARGET_LANGUAGE__ == "golang" %}stage{% else %}pkg{% endif %} / (top + '.vdb'))
+        tree(Path('build') / (top + '.vdb'), Path(coverage_dir) / (top + '.vdb'))
 ## endif
 ## endif
-## if __SIMULATOR__ == "gsim" and __TARGET_LANGUAGE__ == "cpp"
-    for path in map(Path, model['generated']):
-        if path.suffix in ('.h', '.hpp'):
-            copy(path, pkg / path.name)
-## endif
+    if package.get('model_headers'):
+        for path in map(Path, model['generated']):
+            if path.suffix in ('.h', '.hpp'):
+                copy(path, pkg / path.name)
     lines.append('build runtime-files: phony rules/project.json ' + paths(delivered))
     sim_libs = model.get('ldflags', [])
     files = [p for p in sim_libs if not p.startswith('-') and Path(p).is_file()]
@@ -231,7 +219,8 @@ def discover(cfg, pkg, model, args):
 
 if __name__ == '__main__':
     config = load('rules/project.json')
+    package_inputs = load(Path(config['lang']) / 'build_inputs.json')
     if sys.argv[1] == 'settings':
-        settings(config)
+        settings(config, package_inputs)
     else:
-        discover(config, Path(sys.argv[2]), load('build/model.json'), sys.argv[3:])
+        discover(config, package_inputs, Path(sys.argv[2]), Path(sys.argv[3]), load('build/model.json'), sys.argv[4:])

@@ -18,14 +18,13 @@ make -C build/Adder -j4
 
 ### 增量构建
 
-导出目录的 `Makefile` 开头写明了交付目录、主要产物和可编辑的示例。打开 `build.ninja` 可以查看模拟器命令、DUT 库的输入输出，以及 `mem_direct` 模式下的地址探测步骤。它从 `rules/` 引入以下文件。
+导出目录的 `Makefile` 指向所选的语言包。以 Python 为例，打开 `python/build.ninja` 就能看到 SWIG 命令、原生扩展、打包文件和测试入口。编辑 `python/example.py` 可以修改 `make test` 运行的示例。顶层 `build.ninja` 负责仿真模型、DUT 库和 `mem_direct` 地址探针，并直接引入 `python/build.ninja`。
 
-- `compile_and_link_rules.ninja`：编译器、归档器和链接器的实际命令。
-- `language_binding_and_packaging.ninja`：所选语言的绑定、打包和测试步骤。
-- `toolchain_and_make_overrides.ninja`：首次构建时记录的本机工具路径和 Make 参数。
-- `discovered_sources_and_sdk_files.ninja`：由 `discover_build_inputs.py` 在构建时生成，列出模型源文件、`mem_direct` 地址探针分片和需要交付的 SDK 文件。
+- `rules/compile_and_link_rules.ninja` 定义了共用的编译、归档和链接命令。
+- `rules/toolchain_and_make_overrides.ninja` 记录本机工具路径和 Make 参数。
+- `python/build_inputs.json` 写明包需要的解释器和 SDK 文件来源。构建时，`rules/discovered_sources_and_sdk_files.ninja` 列出实际找到的文件、模型源码和地址探针。
 
-前两个文件在导出时就能查看。直接运行 `ninja` 也会完成首次配置。
+语言包的构建规则在导出时就能查看。直接运行 `ninja` 也会完成首次配置。
 
 在 `config.ninja` 中设置 `cxx`、`cxxflags`、`ldflags`、`ldlibs`、`simflags`，以及模型各类源文件的优化参数 `opt_fast`、`opt_slow`、`opt_global`。
 

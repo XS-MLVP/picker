@@ -1,0 +1,49 @@
+## set top = __TOP_MODULE_NAME__
+## set jni_library = "build/jvm/libUT_" + top + "." + __JNI_LIB_SUFFIX__
+## set java_sources = "build/binding/java-sources.zip"
+## set jarfile = "$package_dir/UT_" + top + "-java.jar"
+# The JAR contains the Java classes, JNI libraries and {{top}}.xscfg.
+# Edit java/example.java to change the com.ut.example class run by `make test`.
+native_dir = build/jvm
+signal_database = build/jvm-config.bin
+sdk_arg = {{ninja_arg(__XSPCOMM_JAR__)}}
+sdk_jar = {{ninja_path("", __XSPCOMM_JAR__)}}
+## if __COPY_XSPCOMM_LIB__
+build $package_dir/xspcomm-java.jar: copy $sdk_jar
+## endif
+
+# Archive SWIG's exact set of generated Java sources for javac.
+rule swig_jvm
+  command = work=$$(mktemp -d build/binding/java.XXXXXX) && trap 'rm -rf "$$work"' EXIT && $
+      swig -c++ -java -package com.ut.{{top}} -I. -Ibuild/binding -MMD -MF build/binding/swig.d $
+      -MT $out -outdir "$$work" -o $out $in && jar cfM {{java_sources}}.tmp -C "$$work" . && mv {{java_sources}}.tmp {{java_sources}}
+  depfile = build/binding/swig.d
+  deps = gcc
+  description = SWIG $in
+## if __SIMULATOR__ == "gsim"
+build build/binding/wrapper.cpp | {{java_sources}}: swig_jvm java/dut.i | dut_base.hpp
+## else
+build build/binding/UT_{{top}}_dpi.hpp: copy $dpi_header
+build build/binding/wrapper.cpp | {{java_sources}}: swig_jvm java/dut.i | dut_base.hpp build/binding/UT_{{top}}_dpi.hpp
+## endif
+build build/binding/wrapper.o: cxx build/binding/wrapper.cpp || build/model.json
+  extra = -Ibuild/jvm -Ibuild/binding -DENABLE_XCOROUTINE=true $jni_includes
+build {{jni_library}}: shared build/binding/wrapper.o | binding-libs link-inputs
+  libs = -Lbuild/jvm -lUT{{top}} $binding_runtime_flags
+
+build build/binding/UT_{{top}}.java: copy java/dut.java
+build example.java: copy java/example.java
+rule jvm_package
+  command = work=$$(mktemp -d build/classes.XXXXXX) && trap 'rm -rf "$$work"' EXIT && $
+      mkdir "$$work/src" "$$work/classes" && (cd "$$work/src" && jar xf "$$OLDPWD/{{java_sources}}") && $
+      javac -d "$$work/classes" -cp $sdk_arg "$$work/src/"*.java build/binding/UT_{{top}}.java example.java && $
+      cp build/jvm-config.bin "$$work/classes/{{top}}.xscfg" && $
+      jar cfm $out.tmp java/MANIFEST.MF -C "$$work/classes" . -C build/jvm . && mv $out.tmp $out
+  description = JAR $out
+build {{jarfile}}: jvm_package {{java_sources}} {{jni_library}} build/jvm-config.bin java/MANIFEST.MF $
+    build/binding/UT_{{top}}.java example.java | runtime-files binding-libs $sdk_jar{% if __COPY_XSPCOMM_LIB__ %} $package_dir/xspcomm-java.jar{% endif %}
+
+build package: phony {{jarfile}} binding-libs
+build test: run package
+  cmd = java -cp $sdk_arg:{{jarfile}} -ea com.ut.example
+  label = Test UT_{{top}}

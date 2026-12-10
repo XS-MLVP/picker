@@ -42,10 +42,12 @@ class NinjaExport(unittest.TestCase):
         self.simulate(8)
         manifest = (self.project / 'build.ninja').read_text()
         self.assertIn('verilator --cc', manifest)
-        binding = (self.project / 'rules/language_binding_and_packaging.ninja').read_text()
-        self.assertIn('swig -c++', binding)
+        self.assertIn('include python/build.ninja', manifest)
+        binding = (self.project / 'python/build.ninja').read_text()
+        self.assertIn('swig -c++ -python -interface _UT_Sum', binding)
         self.assertIn('$package_dir/libUT_Sum.py: swig python/dut.i', binding)
-        self.assertIn('$package_dir/_UT_Sum.so: shared build/binding/wrapper.o | $package_dir/libUTSum.so', binding)
+        self.assertIn('$package_dir/_UT_Sum.so: shared build/binding/wrapper.o', binding)
+        self.assertIn('libUTSum.so', self.command(['ninja', '-t', 'query', 'binding-libs']))
         source_list = self.project / 'rules/discovered_sources_and_sdk_files.ninja'
         self.assertIn('VSum.cpp', source_list.read_text())
         self.assertFalse((self.project / 'rules/native.py').exists())
@@ -133,18 +135,21 @@ sidecar = Path(str(lib) + suffix); sidecar.mkdir(exist_ok=True)
         fir = self.base / 'Sum.fir'
         fir.write_text('circuit Sum :\n  module Sum :\n    input a : UInt<8>\n    output b : UInt<8>\n    b <= a\n')
         templates = self.base / 'custom templates'
-        shutil.copytree(ROOT / 'template', templates)
+        for directory in ('lib', 'mem_direct', 'python'):
+            shutil.copytree(ROOT / 'template' / directory, templates / directory)
         with (templates / 'mem_direct/gen_addr.hpp').open('a') as header:
             header.write('\n// Custom address template\n')
-        with (templates / 'ninja_bindings/python.ninja').open('a') as binding:
+        with (templates / 'python/build.ninja').open('a') as binding:
             binding.write('\n# Custom Python binding\n')
-        (templates / 'ninja_bindings/java_and_scala.ninja').unlink()
+        # An in-place install can leave an obsolete combined template on disk.
+        old_rules = Path('rules/language_binding_and_packaging.ninja')
+        (templates / 'lib' / old_rules).write_text('## include "selected_language_binding"\n')
         self.command([PICKER, 'export', fir, '--sim', 'gsim', '--rw', 'mem_direct', '--sname', 'Sum',
                       '--sdir', templates, '--tdir', self.project, '--autobuild', 'false'], self.base)
-        binding_rules = (self.project / 'rules/language_binding_and_packaging.ninja').read_text()
+        binding_rules = (self.project / 'python/build.ninja').read_text()
         self.assertIn('# Custom Python binding', binding_rules)
         self.assertIn('swig -c++', binding_rules)
-        self.assertFalse((self.project / 'ninja_bindings').exists())
+        self.assertFalse((self.project / old_rules).exists())
         # Exercise the GSIM adapter and native offset packaging against a small
         # fixture in the same generated C++ format used by the layout tests.
         header = self.base / 'Sum.h'

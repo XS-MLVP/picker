@@ -32,9 +32,9 @@ page agree. UVM transaction templates are rendered by `src/parser/uvm.cpp` from 
 
 | Tag | Type | Description | Producers | Used by |
 |---|---|---|---|---|
-| `__TOP_MODULE_NAME__` | `string` | Name of the exported top module; used for generated class, file and target names. | `cpp`, `golang`, `java` +5 | `sv`, `cpp/dut.cpp`, `cpp/dut.hpp` +32 |
-| `__SHARED_LIB_SUFFIX__` | `string` | Platform shared-library suffix (`so`, `dylib` or `dll`). | `cpp`, `golang`, `java` +2 | `java/dut.java`, `lib/Makefile`, `lib/build.ninja` +6 |
-| `__JNI_LIB_SUFFIX__` | `string` | JNI library suffix; `dylib` is rewritten to `jnilib` on macOS. | `java`, `scala` | `java/dut.java`, `scala/dut.java` |
+| `__TOP_MODULE_NAME__` | `string` | Name of the exported top module; used for generated class, file and target names. | `cpp`, `golang`, `java` +5 | `sv`, `cpp/build.ninja`, `cpp/dut.cpp` +37 |
+| `__SHARED_LIB_SUFFIX__` | `string` | Platform shared-library suffix (`so`, `dylib` or `dll`). | `cpp`, `golang`, `java` +2 | `java/dut.java`, `lib/build.ninja`, `lib/dut_base.cpp` +3 |
+| `__JNI_LIB_SUFFIX__` | `string` | JNI library suffix; `dylib` is rewritten to `jnilib` on macOS. | `java`, `scala` | `java/build.ninja`, `java/dut.java`, `scala/build.ninja` +1 |
 | `__LIB_DPI_FUNC_NAME_HASH__` | `string` | Per-export hash embedded in generated DPI function names. | `firrtl`, `lib`, `sv` | `sv`, `lib/dut_base.cpp`, `lib/dut_base.hpp` |
 | `__CONFIG_MODEL_ID__` | `string` | Identity of the generated model and its single `.xscfg` database. | `lib` | `cpp/dut.cpp`, `golang/dut.go`, `java/dut.java` +3 |
 | `__GENERATOR_PICKER_PATH__` | `path` | Absolute path of the picker executable used by the generated Makefile. | `lib` | `lib/build.ninja`, `lib/rules/project.json` |
@@ -44,8 +44,8 @@ page agree. UVM transaction templates are rendered by `src/parser/uvm.cpp` from 
 
 | Tag | Type | Description | Producers | Used by |
 |---|---|---|---|---|
-| `__SIMULATOR__` | `enum` | Selected simulator: `verilator`, `vcs`, `uvs` or `gsim`. | `golang`, `java`, `lib` +4 | `golang/dut.i`, `java/dut.i`, `lib/Makefile` +18 |
-| `__TARGET_LANGUAGE__` | `enum` | Language of the generated host project. | `lib` | `lib/Makefile`, `lib/build.ninja`, `lib/rules/discover_build_inputs.py` +2 |
+| `__SIMULATOR__` | `enum` | Selected simulator: `verilator`, `vcs`, `uvs` or `gsim`. | `cpp`, `golang`, `java` +5 | `cpp/build.ninja`, `cpp/build_inputs.json`, `golang/build.ninja` +19 |
+| `__TARGET_LANGUAGE__` | `enum` | Language of the generated host project. | `lib` | `lib/Makefile`, `lib/build.ninja`, `lib/rules/project.json` |
 | `__VFLAG__` | `string` | Simulator flags forwarded to the generated build. | `lib` | `lib/rules/project.json` |
 | `__CFLAG__` | `string` | C/C++ compiler flags forwarded to the generated build. | `lib` | `lib/rules/project.json` |
 | `__BUILD_THREADS__` | `string` | Parallel build job count, or a shell expression when the option is unset. | `lib` | `lib/Makefile` |
@@ -68,19 +68,19 @@ page agree. UVM transaction templates are rendered by `src/parser/uvm.cpp` from 
 | `__HAS_UNPACKED_ARRAYS__` | `bool` | Python only: include `xsp.XArray` in the internal view cache type check. | `python` | `python/dut.py` |
 | `__COVERAGE__` | `onoff` | Coverage collection is enabled. | `lib` | `lib/dut_base.cpp`, `lib/rules/project.json` |
 | `__COVERAGE_METRICS__` | `int` | Bitmask of enabled coverage metrics (line, cond, fsm, toggle, branch, assert). | `lib` | `lib/dut_base.cpp` |
-| `__RW_TYPE__` | `enum` | Signal access mode: `DPI` or `MEM_DIRECT`. | `lib` | `lib/Makefile`, `lib/build.ninja`, `lib/dut_base.cpp` +4 |
+| `__RW_TYPE__` | `enum` | Signal access mode: `DPI` or `MEM_DIRECT`. | `lib` | `lib/build.ninja`, `lib/dut_base.cpp`, `lib/dut_base.hpp` +3 |
 
 ## dependency — xspcomm and toolchain locations (7)
 
 | Tag | Type | Description | Producers | Used by |
 |---|---|---|---|---|
-| `__XSPCOMM_LIB__` | `path` | Directory containing the xspcomm shared library. | `cpp`, `golang`, `java` +5 | `lib/build.ninja`, `lib/rules/project.json`, `mem_direct/standalone.py` |
-| `__XSPCOMM_INCLUDE__` | `path` | xspcomm C++ include directory. | `cpp`, `lib`, `mem_direct` | `lib/build.ninja`, `lib/rules/project.json`, `mem_direct/standalone.py` |
-| `__XSPCOMM_JAR__` | `path` | xspcomm Java/Scala jar path. | `java`, `lib`, `scala` | `lib/rules/project.json`, `ninja_bindings/java_and_scala.ninja` |
-| `__XSPCOMM_PYTHON__` | `path` | xspcomm Python package path. | `lib`, `python` | `lib/rules/project.json`, `ninja_bindings/python.ninja` |
-| `__XSPCOMM_LUA__` | `path` | xspcomm Lua module path. | `lib`, `lua` | `lib/rules/project.json`, `ninja_bindings/lua.ninja` |
-| `__XSPCOMM_GOLANG__` | `path` | xspcomm Go package path. | `golang`, `lib` | `lib/rules/project.json`, `ninja_bindings/golang.ninja` |
-| `__COPY_XSPCOMM_LIB__` | `bool` | Copy the xspcomm library and headers into the generated project. | `cpp`, `golang`, `java` +4 | `lib/Makefile`, `lib/rules/discover_build_inputs.py`, `lib/rules/project.json` +1 |
+| `__XSPCOMM_LIB__` | `path` | Directory containing the xspcomm shared library. | `cpp`, `golang`, `java` +5 | `cpp/build_inputs.json`, `lib/build.ninja`, `lib/rules/project.json` +1 |
+| `__XSPCOMM_INCLUDE__` | `path` | xspcomm C++ include directory. | `cpp`, `lib`, `mem_direct` | `cpp/build_inputs.json`, `lib/build.ninja`, `lib/rules/project.json` +1 |
+| `__XSPCOMM_JAR__` | `path` | xspcomm Java/Scala jar path. | `java`, `lib`, `scala` | `java/build.ninja`, `scala/build.ninja` |
+| `__XSPCOMM_PYTHON__` | `path` | xspcomm Python package path. | `lib`, `python` | `python/build.ninja`, `python/build_inputs.json` |
+| `__XSPCOMM_LUA__` | `path` | xspcomm Lua module path. | `lib`, `lua` | `lua/build.ninja`, `lua/build_inputs.json` |
+| `__XSPCOMM_GOLANG__` | `path` | xspcomm Go package path. | `golang`, `lib` | `golang/build.ninja`, `golang/build_inputs.json` |
+| `__COPY_XSPCOMM_LIB__` | `bool` | Copy the xspcomm library and headers into the generated project. | `cpp`, `golang`, `java` +4 | `java/build.ninja`, `lib/rules/project.json`, `scala/build.ninja` |
 
 ## data — structured values consumed by loops (4)
 

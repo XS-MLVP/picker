@@ -158,6 +158,7 @@ namespace picker { namespace codegen {
         // Render
         configure_array_bindings(external_pin, opts, data);
         inja::Environment env;
+        register_build_renderers(env);
         recursive_render(src_dir, dst_dir, data, env);
     }
 }} // namespace picker::codegen

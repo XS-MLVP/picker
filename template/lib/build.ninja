@@ -1,7 +1,7 @@
 ## set top = __TOP_MODULE_NAME__
 ## set dut_library = "libUT" + top + "." + __SHARED_LIB_SUFFIX__
 # Build the {{top}} DUT with {{__SIMULATOR__}} and {{lower(__RW_TYPE__)}} signal access.
-# The {{__TARGET_LANGUAGE__}} package and test are in rules/language_binding_and_packaging.ninja.
+# The package and its test are defined in {{__TARGET_LANGUAGE__}}/build.ninja.
 ninja_required_version = 1.10
 builddir = build
 package_dir = {% if __VERBOSE__ == "ON" %}UT_{{top}}{% else %}.{% endif %}
@@ -33,9 +33,6 @@ vpi = {% if __SIMULATOR__ == "vcs" %}+vpi -debug_access+all{% else %}-debug cbk{
 coverage_enabled = 0
 ## endif
 include rules/toolchain_and_make_overrides.ninja
-## if __TARGET_LANGUAGE__ == "golang"
-go_package_dir = $package_dir/golang/src/UT_{{top}}
-## endif
 
 build release: phony $release_target
 default release
@@ -129,9 +126,9 @@ rule link_probes
 # manifest depends on discovery so Ninja reloads those lists before compiling.
 include rules/discovered_sources_and_sdk_files.ninja
 rule configure
-  command = $python rules/discover_build_inputs.py $configure_step $package_dir $
+  command = $python rules/discover_build_inputs.py $configure_step $package_dir $native_dir $
 ## if __SIMULATOR__ == "vcs"
-      $coverage_enabled $
+      $coverage_enabled $coverage_dir $
 ## endif
 ## if __RW_TYPE__ == "MEM_DIRECT"
       $probe_settings $
@@ -146,7 +143,7 @@ rule configure
   depfile = $discovery_depfile
   generator = 1
   description = Configure {{top}} ($configure_step)
-build build.ninja | build/configured: configure $discovery_input | config.ninja rules/project.json $
+build build.ninja | build/configured: configure $discovery_input | config.ninja rules/project.json {{__TARGET_LANGUAGE__}}/build.ninja {{__TARGET_LANGUAGE__}}/build_inputs.json $
     rules/toolchain_and_make_overrides.ninja rules/discover_build_inputs.py rules/common.py{% if __RW_TYPE__ == "MEM_DIRECT" %} rules/native.py{% endif %} $
     || rules/discovered_sources_and_sdk_files.ninja
 
@@ -176,12 +173,28 @@ build build/{{dut_library}}: shared build/dut_base.o | build/libDPI{{top}}.so li
   libs = $model_libs
 ## endif
 
-## if __TARGET_LANGUAGE__ == "java" or __TARGET_LANGUAGE__ == "scala"
-## set database = "build/jvm-config.bin"
-## else if __TARGET_LANGUAGE__ == "golang"
-## set database = "$go_package_dir/" + top + ".xscfg"
+# Packages can stage native libraries and the signal database in their own directories.
+native_dir = $package_dir
+signal_database = $package_dir/{{top}}.xscfg
+## if __SIMULATOR__ == "vcs"
+coverage_dir = $package_dir
+## endif
+binding_runtime_flags = $sdk_link -Wl,-rpath,$origin $sdk_rpath -Wl,-rpath,$origin/xspcomm $
+## if __SIMULATOR__ == "vcs"
+    -lDPI{{top}} -L$vcs_lib -Wl,-rpath,$vcs_lib -Wl,--no-as-needed -rdynamic $
+    -Wl,--whole-archive -lvcsucli -Wl,--no-whole-archive -luclinative -lvirsim -lerrorinf -lsnpsmalloc -lvfs -lvcsnew -lsimprofile $
+## else if __SIMULATOR__ == "uvs"
+    -lDPI{{top}} $
+## endif
+    -ldl
+include {{__TARGET_LANGUAGE__}}/build.ninja
+
+build $native_dir/{{dut_library}}: copy build/{{dut_library}}
+## if __SIMULATOR__ == "vcs" or __SIMULATOR__ == "uvs"
+build $native_dir/libDPI{{top}}.so: copy build/libDPI{{top}}.so
+build binding-libs: phony $native_dir/{{dut_library}} $native_dir/libDPI{{top}}.so
 ## else
-## set database = "$package_dir/" + top + ".xscfg"
+build binding-libs: phony $native_dir/{{dut_library}}
 ## endif
 ## if __RW_TYPE__ == "MEM_DIRECT"
 # Run the linked probe on a private copy of the seed and publish the completed
@@ -190,14 +203,12 @@ probe_model_libs = {% if __SIMULATOR__ == "verilator" %}$model_libs{% else %}-Lb
 rule offsets
   command = cp build/address-input.seed $out.tmp && mem_direct/export.bin $out.tmp && mv $out.tmp $out
   description = Resolve native signal addresses
-build {{database}}: offsets mem_direct/export.bin build/address-input.seed
+build $signal_database: offsets mem_direct/export.bin build/address-input.seed
 ## else
-build {{database}}: copy rules/ports.seed
+build $signal_database: copy rules/ports.seed
 ## endif
-build compile: phony build/{{dut_library}} {{database}}
+build compile: phony build/{{dut_library}} $signal_database
 
-# The selected binding template declares SWIG, the host compiler and package.
-include rules/language_binding_and_packaging.ninja
 ## if __SIMULATOR__ == "verilator"
 build verilator-coverage: run
   cmd = verilator_coverage -write-info coverage.info V{{top}}_coverage.dat && genhtml coverage.info --output-directory coverage

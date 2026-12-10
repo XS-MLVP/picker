@@ -11,8 +11,7 @@
 | `src/codegen/` | 整理解析结果，生成模板数据 |
 | `include/codegen/render_tags.hpp` | 模板渲染变量的唯一声明处 |
 | `template/lib/` | 模拟器包装和构建配置 |
-| `template/python/` 等语言目录 | 语言接口和示例 |
-| `template/ninja_bindings/` | 各语言的编译、打包和测试规则。导出时将所选语言的模板展开为 `rules/language_binding_and_packaging.ninja`。 |
+| `template/<语言>/` | 每个语言包都有自己的接口、示例、`build.ninja` 和 `build_inputs.json`。例如，修改 Python 扩展的链接或测试命令只需编辑 `template/python/build.ninja`。 |
 | `test/` | 单元测试、导出集成测试和发布脚本测试 |
 | `example/` | 可运行的设计与测试示例 |
 | `doc/zh/`、`doc/en/` | 中英文文档 |

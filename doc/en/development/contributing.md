@@ -11,8 +11,7 @@ After following [installation](../guides/installation.md) in a source checkout, 
 | `src/codegen/` | Convert parsed data into template inputs |
 | `include/codegen/render_tags.hpp` | The only place template variables are declared |
 | `template/lib/` | Simulator wrappers and build configuration |
-| `template/python/` and other language directories | Language interfaces and examples |
-| `template/ninja_bindings/` | Per-language compile, package and test rules. Export expands the selected template into `rules/language_binding_and_packaging.ninja`. |
+| `template/<language>/` | One language package with its interface, example, `build.ninja` and `build_inputs.json`. Edit `template/python/build.ninja`, for example, to change how the Python extension is linked or tested. |
 | `test/` | Unit, export integration, and release script tests |
 | `example/` | Runnable designs and tests |
 | `doc/zh/`, `doc/en/` | Chinese and English documentation |
