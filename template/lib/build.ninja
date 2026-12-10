@@ -1,12 +1,10 @@
-# DUT build graph. Edit config.ninja for user options. Model, probe and SDK files
-# are listed in rules/discovered_sources_and_sdk_files.ninja.
+## set top = __TOP_MODULE_NAME__
+## set dut_library = "libUT" + top + "." + __SHARED_LIB_SUFFIX__
+# Build the {{top}} DUT with {{__SIMULATOR__}} and {{lower(__RW_TYPE__)}} signal access.
+# The {{__TARGET_LANGUAGE__}} package and test are in rules/language_binding_and_packaging.ninja.
 ninja_required_version = 1.10
 builddir = build
-top = {{__TOP_MODULE_NAME__}}
-lang = {{__TARGET_LANGUAGE__}}
-ut = UT_$top
-libname = libUT${top}.{{__SHARED_LIB_SUFFIX__}}
-pkg = {% if __VERBOSE__ == "ON" %}$ut{% else %}.{% endif %}
+package_dir = {% if __VERBOSE__ == "ON" %}UT_{{top}}{% else %}.{% endif %}
 release_target = {% if __EXAMPLE__ == "ON" %}test{% else %}package{% endif %}
 coverage_target = no-coverage
 standard = -std=c++20
@@ -35,6 +33,13 @@ vpi = {% if __SIMULATOR__ == "vcs" %}+vpi -debug_access+all{% else %}-debug cbk{
 coverage_enabled = 0
 ## endif
 include rules/toolchain_and_make_overrides.ninja
+## if __TARGET_LANGUAGE__ == "golang"
+go_package_dir = $package_dir/golang/src/UT_{{top}}
+## endif
+
+build release: phony $release_target
+default release
+
 # Keep sibling simulator tools available without changing the binding toolchain.
 sim_path = $simulator_dir:"$$PATH"
 ## if __RW_TYPE__ == "MEM_DIRECT" or __SHARED_LIB_SUFFIX__ == "dylib"
@@ -47,9 +52,9 @@ sdk_rpath = -Wl,-rpath,$sdk_lib
 origin = {% if __SHARED_LIB_SUFFIX__ == "dylib" %}@loader_path{% else %}'$$ORIGIN'{% endif %}
 
 ## if __SIMULATOR__ == "verilator"
-modeldir = build/DPI$top
-root_header = $modeldir/V${top}___024root.h
-dpi_header = $modeldir/V${top}__Dpi.h
+modeldir = build/DPI{{top}}
+root_header = $modeldir/V{{top}}___024root.h
+dpi_header = $modeldir/V{{top}}__Dpi.h
 rule verilator_format
   command = env PATH=$sim_path $sim_env $verilator --version > build/verilator.version && $python rules/model.py format
   restat = 1
@@ -57,51 +62,51 @@ rule verilator_format
 build build/verilator.format | build/verilator.version: verilator_format $simulator_file | rules/model.py rules/common.py
 rule translate
   command = env PATH=$sim_path $sim_env $verilator --cc --MMD --make "$$(cat build/verilator.format)" --Mdir "$$PWD/$modeldir" $
-      --prefix V$top --top-module ${top}_top -Wno-fatal -O3 --instr-count-dpi 0 -I. -f filelist.f $
-      $export_simflags $simflags $feature_flags ${top}_top.sv && $python rules/model.py
+      --prefix V{{top}} --top-module {{top}}_top -Wno-fatal -O3 --instr-count-dpi 0 -I. -f filelist.f $
+      $export_simflags $simflags $feature_flags {{top}}_top.sv && $python rules/model.py
   depfile = build/model.d
   restat = 1
-  description = Verilate ${top}_top.sv
-build build/model.json | $root_header $dpi_header: translate filelist.f ${top}_top.sv | build/verilator.format build/verilator.version rules/model.py rules/common.py
+  description = Verilate {{top}}_top.sv
+build build/model.json | $root_header $dpi_header: translate filelist.f {{top}}_top.sv | build/verilator.format build/verilator.version rules/model.py rules/common.py
 ## else if __SIMULATOR__ == "gsim"
 modeldir = build/_SRC
-root_header = $modeldir/$top.h
+root_header = $modeldir/{{top}}.h
 rule translate
-  command = mkdir -p $modeldir && (cd build && env PATH=$sim_path $sim_env $gsim $export_simflags $simflags --dir=_SRC "$$PWD/../$top.fir") && $python rules/model.py
+  command = mkdir -p $modeldir && (cd build && env PATH=$sim_path $sim_env $gsim $export_simflags $simflags --dir=_SRC "$$PWD/../{{top}}.fir") && $python rules/model.py
   depfile = build/model.d
   restat = 1
-  description = GSIM $top.fir
-build build/model.json | $root_header: translate $top.fir | $simulator_file rules/model.py rules/common.py
+  description = GSIM {{top}}.fir
+build build/model.json | $root_header: translate {{top}}.fir | $simulator_file rules/model.py rules/common.py
 ## else if __SIMULATOR__ == "vcs"
 dpi_header = build/vc_hdrs.h
 rule translate
   command = export PATH=$sim_path $sim_env && set -- $export_simflags $simflags {% if __VERDI_MODE__ == "modern" %}-debug_access+all{% else %}-P "$$VERDI_HOME/share/PLI/VCS/LINUX64/novas.tab" -P pli.tab{% endif %} $feature_flags && $
       if [ $coverage_enabled = 1 ]; then $
-        cm='-cm line+cond+fsm+tgl+branch+assert'; dir='-cm_dir $top.vdb'; name='-cm_name $top'; $
+        cm='-cm line+cond+fsm+tgl+branch+assert'; dir='-cm_dir {{top}}.vdb'; name='-cm_name {{top}}'; $
         for arg do case "$$arg" in -cm|-cm=*) cm=;; -cm_dir) dir=;; -cm_name) name=;; esac; done; $
         set -- "$$@" $$cm $$dir $$name; fi && $
-      cp ${top}_top.sv filelist.f pli.tab build/ && $
+      cp {{top}}_top.sv filelist.f pli.tab build/ && $
       (cd build && $vcs -e VcsMain -slave -sverilog -lca -kdb -l compile.log -full64 -timescale=1ns/1ps $
-       +modelsave -LDFLAGS -shared "$$VERDI_HOME/share/PLI/VCS/LINUX64/pli.a" -top ${top}_top ${top}_top.sv -f filelist.f -o libDPI$top.so "$$@" $vendor_cflags) && $
+       +modelsave -LDFLAGS -shared "$$VERDI_HOME/share/PLI/VCS/LINUX64/pli.a" -top {{top}}_top {{top}}_top.sv -f filelist.f -o libDPI{{top}}.so "$$@" $vendor_cflags) && $
       $python rules/model.py "$$@"
   depfile = build/model.d
   restat = 1
-  description = VCS ${top}_top.sv
-build build/model.json | $dpi_header build/libDPI$top.so: translate filelist.f ${top}_top.sv pli.tab | $simulator_file rules/model.py rules/common.py
+  description = VCS {{top}}_top.sv
+build build/model.json | $dpi_header build/libDPI{{top}}.so: translate filelist.f {{top}}_top.sv pli.tab | $simulator_file rules/model.py rules/common.py
 ## else
 dpi_header = build/uvs_dpi.hpp
 rule translate
   command = export PATH=$sim_path $sim_env && set -- $export_simflags $simflags $feature_flags && $
       cov=$coverage_enabled && for arg do [ "$$arg" != -covdir ] || cov=0; done && $
-      if [ "$$cov" = 1 ]; then set -- "$$@" -covdir "$$PWD/$top.cdb"; fi && $
-      cp ${top}_top.sv filelist.f pli.tab build/ && $
+      if [ "$$cov" = 1 ]; then set -- "$$@" -covdir "$$PWD/{{top}}.cdb"; fi && $
+      cp {{top}}_top.sv filelist.f pli.tab build/ && $
       (cd build && $uvs -ddb -debug r -sv -Xair opt.jemalloc=0 -Xair slave_mode -Xair sim_entry=UvsMain $
-       -l uvs_compile.log -timescale=1ns/1ps -top ${top}_top ${top}_top.sv -f filelist.f -o libDPI$top.so "$$@" $vendor_cflags) && $
+       -l uvs_compile.log -timescale=1ns/1ps -top {{top}}_top {{top}}_top.sv -f filelist.f -o libDPI{{top}}.so "$$@" $vendor_cflags) && $
       touch $dpi_header && $python rules/model.py "$$@"
   depfile = build/model.d
   restat = 1
-  description = UVS ${top}_top.sv
-build build/model.json | $dpi_header build/libDPI$top.so: translate filelist.f ${top}_top.sv pli.tab | $simulator_file rules/model.py rules/common.py
+  description = UVS {{top}}_top.sv
+build build/model.json | $dpi_header build/libDPI{{top}}.so: translate filelist.f {{top}}_top.sv pli.tab | $simulator_file rules/model.py rules/common.py
 ## endif
 
 ## if __RW_TYPE__ == "MEM_DIRECT"
@@ -109,8 +114,8 @@ build build/model.json | $dpi_header build/libDPI$top.so: translate filelist.f $
 # sources and database together so an interrupted generation can be retried.
 rule addresses
   command = work=$$(mktemp -d build/address.XXXXXX) && trap 'rm -rf "$$work"' EXIT && $
-      cp rules/ports.seed "$$work/$top.xscfg" && env PATH=$sim_path $sim_env {{ninja_arg(__GENERATOR_PICKER_PATH__)}} export "$$PWD/$root_header" --sdir {{ninja_arg(__GENERATOR_TEMPLATE_PATH__)}}/mem_direct $
-      --sname $top --tdir "$$PWD/$$work/mem_direct" --sim {{__SIMULATOR__}} && $python rules/model.py addresses "$$work"
+      cp rules/ports.seed "$$work/{{top}}.xscfg" && env PATH=$sim_path $sim_env {{ninja_arg(__GENERATOR_PICKER_PATH__)}} export "$$PWD/$root_header" --sdir {{ninja_arg(__GENERATOR_TEMPLATE_PATH__)}}/mem_direct $
+      --sname {{top}} --tdir "$$PWD/$$work/mem_direct" --sim {{__SIMULATOR__}} && $python rules/model.py addresses "$$work"
   depfile = build/addresses.d
   restat = 1
   description = Generate address shards
@@ -123,23 +128,24 @@ rule link_probes
 # Only the file lists and detected options change after translation. The main
 # manifest depends on discovery so Ninja reloads those lists before compiling.
 include rules/discovered_sources_and_sdk_files.ninja
+rule configure
+  command = $python rules/discover_build_inputs.py $configure_step $package_dir $
 ## if __SIMULATOR__ == "vcs"
-configure_args = $coverage_enabled
+      $coverage_enabled $
 ## endif
 ## if __RW_TYPE__ == "MEM_DIRECT"
-configure_args = $configure_args $probe_settings
+      $probe_settings $
 ## endif
 ## if __SHARED_LIB_SUFFIX__ == "dylib"
-configure_args = $configure_args $prefer_brew
+      $prefer_brew $
 ## endif
 ## if __RW_TYPE__ == "MEM_DIRECT" or __SHARED_LIB_SUFFIX__ == "dylib"
-configure_args = $configure_args $configured_cxx
+      $configured_cxx $
 ## endif
-rule configure
-  command = $python rules/discover_build_inputs.py $configure_step $pkg $configure_args && touch build/configured build.ninja
+      && touch build/configured build.ninja
   depfile = $discovery_depfile
   generator = 1
-  description = Configure $top ($configure_step)
+  description = Configure {{top}} ($configure_step)
 build build.ninja | build/configured: configure $discovery_input | config.ninja rules/project.json $
     rules/toolchain_and_make_overrides.ninja rules/discover_build_inputs.py rules/common.py{% if __RW_TYPE__ == "MEM_DIRECT" %} rules/native.py{% endif %} $
     || rules/discovered_sources_and_sdk_files.ninja
@@ -152,57 +158,56 @@ link_prefix = $link_prefix $platform_ldflags {% if __SIMULATOR__ == "verilator" 
 build build/dut_base.o: cxx dut_base.cpp || build/model.json
   opt = $opt_fast
 ## if __SIMULATOR__ == "verilator" or __SIMULATOR__ == "gsim"
-archive = build/libDPI$top.a
+## set archive = "build/libDPI" + top + ".a"
 ## if __SIMULATOR__ == "gsim"
 model_defines = -DNO_SV_VPI
 sim_libs = -lgmp
 ## endif
-model_libs = {% if __SHARED_LIB_SUFFIX__ == "dylib" %}-Wl,-force_load,$archive{% else %}-Wl,--whole-archive $archive -Wl,--no-whole-archive{% endif %} $sim_libs -lz -ldl
-build build/$libname: shared build/dut_base.o | $archive link-inputs
+model_libs = {% if __SHARED_LIB_SUFFIX__ == "dylib" %}-Wl,-force_load,{{archive}}{% else %}-Wl,--whole-archive {{archive}} -Wl,--no-whole-archive{% endif %} $sim_libs -lz -ldl
+build build/{{dut_library}}: shared build/dut_base.o | {{archive}} link-inputs
   libs = $model_libs
 ## else if __SIMULATOR__ == "vcs"
-model_libs = -Lbuild -lDPI$top -Wl,-rpath,$origin $vcs_lib/vcs_tls.o $vcs_lib/vcs_save_restore.o -lz -ldl
-build build/$libname: shared build/dut_base.o | build/libDPI$top.so link-inputs vcs-link-inputs
+model_libs = -Lbuild -lDPI{{top}} -Wl,-rpath,$origin $vcs_lib/vcs_tls.o $vcs_lib/vcs_save_restore.o -lz -ldl
+build build/{{dut_library}}: shared build/dut_base.o | build/libDPI{{top}}.so link-inputs vcs-link-inputs
   libs = $model_libs
 ## else
-model_libs = -Lbuild -lDPI$top -Wl,-rpath,$origin $sim_libs -lz -ldl
-build build/$libname: shared build/dut_base.o | build/libDPI$top.so link-inputs
+model_libs = -Lbuild -lDPI{{top}} -Wl,-rpath,$origin $sim_libs -lz -ldl
+build build/{{dut_library}}: shared build/dut_base.o | build/libDPI{{top}}.so link-inputs
   libs = $model_libs
 ## endif
 
 ## if __TARGET_LANGUAGE__ == "java" or __TARGET_LANGUAGE__ == "scala"
-stage = build/jvm
-database = build/jvm-config.bin
+## set database = "build/jvm-config.bin"
 ## else if __TARGET_LANGUAGE__ == "golang"
-stage = $pkg/golang/src/$ut
-database = $stage/$top.xscfg
+## set database = "$go_package_dir/" + top + ".xscfg"
 ## else
-stage = $pkg
-database = $stage/$top.xscfg
+## set database = "$package_dir/" + top + ".xscfg"
 ## endif
 ## if __RW_TYPE__ == "MEM_DIRECT"
 # Run the linked probe on a private copy of the seed and publish the completed
 # signal database atomically.
-probe_model_libs = {% if __SIMULATOR__ == "verilator" %}$model_libs{% else %}-Lbuild -lUT$top -Wl,-rpath,$origin/../build -lz{% endif %}
+probe_model_libs = {% if __SIMULATOR__ == "verilator" %}$model_libs{% else %}-Lbuild -lUT{{top}} -Wl,-rpath,$origin/../build -lz{% endif %}
 rule offsets
   command = cp build/address-input.seed $out.tmp && mem_direct/export.bin $out.tmp && mv $out.tmp $out
   description = Resolve native signal addresses
-build $database: offsets mem_direct/export.bin build/address-input.seed
+build {{database}}: offsets mem_direct/export.bin build/address-input.seed
 ## else
-build $database: copy rules/ports.seed
+build {{database}}: copy rules/ports.seed
 ## endif
-build compile: phony build/$libname $database
+build compile: phony build/{{dut_library}} {{database}}
 
 # The selected binding template declares SWIG, the host compiler and package.
 include rules/language_binding_and_packaging.ninja
-build release: phony $release_target
 ## if __SIMULATOR__ == "verilator"
 build verilator-coverage: run
-  cmd = verilator_coverage -write-info coverage.info V${top}_coverage.dat && genhtml coverage.info --output-directory coverage
+  cmd = verilator_coverage -write-info coverage.info V{{top}}_coverage.dat && genhtml coverage.info --output-directory coverage
   label = Coverage report
+## else if __SIMULATOR__ == "vcs"
+build build/coverage/vcs_uncover.o: cxx coverage/vcs_uncover.cpp
+build coverage/coverage: link build/coverage/vcs_uncover.o
+  libs = -L$vcs_lib -lucapi -Wl,-rpath,$vcs_lib
 ## endif
 build no-coverage: run
   cmd = echo 'No coverage report target for this configuration'
   label = Coverage report
 build coverage: phony $coverage_target
-default release

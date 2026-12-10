@@ -18,7 +18,7 @@ make -C build/Adder -j4
 
 ### 增量构建
 
-打开 `build.ninja` 可以直接看到模拟器命令、DUT 库的输入输出，以及 `mem_direct` 模式下的地址探测步骤。它引用的 `rules/` 文件按用途命名：
+导出目录的 `Makefile` 开头写明了交付目录、主要产物和可编辑的示例。打开 `build.ninja` 可以查看模拟器命令、DUT 库的输入输出，以及 `mem_direct` 模式下的地址探测步骤。它从 `rules/` 引入以下文件。
 
 - `compile_and_link_rules.ninja`：编译器、归档器和链接器的实际命令。
 - `language_binding_and_packaging.ninja`：所选语言的绑定、打包和测试步骤。
@@ -32,6 +32,7 @@ make -C build/Adder -j4
 ```sh
 make -C build/Adder -j4          # 编译和打包，共用一个并行度
 make -C build/Adder test         # 运行目标语言示例，失败时返回非零状态
+ninja -C build/Adder -t query _UT_Adder.so package  # 查看 Python 扩展的输入和打包所需文件
 ninja -C build/Adder -n -d explain
 ninja -C build/Adder -t commands compile  # 查看展开后的模拟器、编译和链接命令
 ```

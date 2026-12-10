@@ -1,19 +1,23 @@
-extension = $stage/_$ut.so
-swig_args = -lua
+build build/binding/wrapper.cpp: swig lua/dut.i | dut_base.hpp
+  swig_args = -lua
 
 # pkg-config names vary across Lua distributions. Match the installed interpreter.
-rule headers
+rule lua_headers
   command = version=$$(lua -e 'print(_VERSION:match("[%d.]+"))') && $
       for pc in lua$$version lua-$$version lua; do $
         if pkg-config --exists "$$pc"; then pkg-config --cflags "$$pc" > $out.tmp && mv $out.tmp $out; exit $$?; fi; $
       done; exit 1
   description = Find Lua headers
 
-## include "swig_native_extension.ninja"
+build build/binding/includes.rsp: lua_headers
+build build/binding/wrapper.o: cxx build/binding/wrapper.cpp | build/binding/includes.rsp || build/model.json
+  extra = -I$package_dir -Ibuild/binding -DENABLE_XCOROUTINE=true @build/binding/includes.rsp
+build $package_dir/_UT_{{top}}.so: shared build/binding/wrapper.o | {{staged_libraries}} link-inputs
+  libs = -L$package_dir -lUT{{top}} $binding_runtime_flags
 
 build example.lua: copy lua/example.lua
-build $pkg/$ut.lua: copy lua/dut.lua
-build package: phony $extension $pkg/$ut.lua $database runtime-files example.lua
+build $package_dir/UT_{{top}}.lua: copy lua/dut.lua
+build package: phony $package_dir/_UT_{{top}}.so $package_dir/UT_{{top}}.lua $package_dir/{{top}}.xscfg runtime-files binding-libs example.lua
 build test: run package
   cmd = env LUA_PATH={{ninja_arg(__XSPCOMM_LUA__)}}/'?.lua;;' lua example.lua
-  label = Test $ut
+  label = Test UT_{{top}}

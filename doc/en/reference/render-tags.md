@@ -32,8 +32,8 @@ page agree. UVM transaction templates are rendered by `src/parser/uvm.cpp` from 
 
 | Tag | Type | Description | Producers | Used by |
 |---|---|---|---|---|
-| `__TOP_MODULE_NAME__` | `string` | Name of the exported top module; used for generated class, file and target names. | `cpp`, `golang`, `java` +5 | `sv`, `cpp/dut.cpp`, `cpp/dut.hpp` +30 |
-| `__SHARED_LIB_SUFFIX__` | `string` | Platform shared-library suffix (`so`, `dylib` or `dll`). | `cpp`, `golang`, `java` +2 | `java/dut.java`, `lib/build.ninja`, `lib/dut_base.cpp` +4 |
+| `__TOP_MODULE_NAME__` | `string` | Name of the exported top module; used for generated class, file and target names. | `cpp`, `golang`, `java` +5 | `sv`, `cpp/dut.cpp`, `cpp/dut.hpp` +32 |
+| `__SHARED_LIB_SUFFIX__` | `string` | Platform shared-library suffix (`so`, `dylib` or `dll`). | `cpp`, `golang`, `java` +2 | `java/dut.java`, `lib/Makefile`, `lib/build.ninja` +6 |
 | `__JNI_LIB_SUFFIX__` | `string` | JNI library suffix; `dylib` is rewritten to `jnilib` on macOS. | `java`, `scala` | `java/dut.java`, `scala/dut.java` |
 | `__LIB_DPI_FUNC_NAME_HASH__` | `string` | Per-export hash embedded in generated DPI function names. | `firrtl`, `lib`, `sv` | `sv`, `lib/dut_base.cpp`, `lib/dut_base.hpp` |
 | `__CONFIG_MODEL_ID__` | `string` | Identity of the generated model and its single `.xscfg` database. | `lib` | `cpp/dut.cpp`, `golang/dut.go`, `java/dut.java` +3 |
@@ -44,8 +44,8 @@ page agree. UVM transaction templates are rendered by `src/parser/uvm.cpp` from 
 
 | Tag | Type | Description | Producers | Used by |
 |---|---|---|---|---|
-| `__SIMULATOR__` | `enum` | Selected simulator: `verilator`, `vcs`, `uvs` or `gsim`. | `golang`, `java`, `lib` +4 | `golang/dut.i`, `java/dut.i`, `lib/build.ninja` +17 |
-| `__TARGET_LANGUAGE__` | `enum` | Language of the generated host project. | `lib` | `lib/build.ninja`, `lib/rules/discover_build_inputs.py`, `lib/rules/project.json` +2 |
+| `__SIMULATOR__` | `enum` | Selected simulator: `verilator`, `vcs`, `uvs` or `gsim`. | `golang`, `java`, `lib` +4 | `golang/dut.i`, `java/dut.i`, `lib/Makefile` +18 |
+| `__TARGET_LANGUAGE__` | `enum` | Language of the generated host project. | `lib` | `lib/Makefile`, `lib/build.ninja`, `lib/rules/discover_build_inputs.py` +2 |
 | `__VFLAG__` | `string` | Simulator flags forwarded to the generated build. | `lib` | `lib/rules/project.json` |
 | `__CFLAG__` | `string` | C/C++ compiler flags forwarded to the generated build. | `lib` | `lib/rules/project.json` |
 | `__BUILD_THREADS__` | `string` | Parallel build job count, or a shell expression when the option is unset. | `lib` | `lib/Makefile` |
@@ -54,7 +54,7 @@ page agree. UVM transaction templates are rendered by `src/parser/uvm.cpp` from 
 | `__VCS_CLOCK_PERIOD_LOW__` | `string` | VCS clock low period in picoseconds. | `lib` | `lib/dut_base.cpp` |
 | `__TRACE__` | `enum` | Waveform format (`vcd`, `fst`, `fsdb`, `usdb`) or `OFF`. | `firrtl`, `sv` | `lib/dut_base.cpp`, `lib/rules/project.json` |
 | `__VERDI_MODE__` | `enum` | Verdi integration mode: `legacy` or `modern`. | `lib`, `python` | `lib/build.ninja`, `lib/rules/project.json`, `python/dut.py` |
-| `__VERBOSE__` | `onoff` | Keep intermediate build files and print build details. | `lib` | `lib/build.ninja`, `lib/rules/project.json` |
+| `__VERBOSE__` | `onoff` | Keep intermediate build files and print build details. | `lib` | `lib/Makefile`, `lib/build.ninja`, `lib/rules/project.json` |
 | `__EXAMPLE__` | `onoff` | Generate and run the language example after building. | `lib` | `lib/build.ninja`, `lib/rules/project.json` |
 | `__CHECKPOINTS__` | `onoff` | Enable simulator save/restore support. | `lib` | `lib/rules/project.json` |
 
@@ -68,7 +68,7 @@ page agree. UVM transaction templates are rendered by `src/parser/uvm.cpp` from 
 | `__HAS_UNPACKED_ARRAYS__` | `bool` | Python only: include `xsp.XArray` in the internal view cache type check. | `python` | `python/dut.py` |
 | `__COVERAGE__` | `onoff` | Coverage collection is enabled. | `lib` | `lib/dut_base.cpp`, `lib/rules/project.json` |
 | `__COVERAGE_METRICS__` | `int` | Bitmask of enabled coverage metrics (line, cond, fsm, toggle, branch, assert). | `lib` | `lib/dut_base.cpp` |
-| `__RW_TYPE__` | `enum` | Signal access mode: `DPI` or `MEM_DIRECT`. | `lib` | `lib/build.ninja`, `lib/dut_base.cpp`, `lib/dut_base.hpp` +3 |
+| `__RW_TYPE__` | `enum` | Signal access mode: `DPI` or `MEM_DIRECT`. | `lib` | `lib/Makefile`, `lib/build.ninja`, `lib/dut_base.cpp` +4 |
 
 ## dependency — xspcomm and toolchain locations (7)
 
@@ -80,7 +80,7 @@ page agree. UVM transaction templates are rendered by `src/parser/uvm.cpp` from 
 | `__XSPCOMM_PYTHON__` | `path` | xspcomm Python package path. | `lib`, `python` | `lib/rules/project.json`, `ninja_bindings/python.ninja` |
 | `__XSPCOMM_LUA__` | `path` | xspcomm Lua module path. | `lib`, `lua` | `lib/rules/project.json`, `ninja_bindings/lua.ninja` |
 | `__XSPCOMM_GOLANG__` | `path` | xspcomm Go package path. | `golang`, `lib` | `lib/rules/project.json`, `ninja_bindings/golang.ninja` |
-| `__COPY_XSPCOMM_LIB__` | `bool` | Copy the xspcomm library and headers into the generated project. | `cpp`, `golang`, `java` +4 | `lib/rules/discover_build_inputs.py`, `lib/rules/project.json`, `ninja_bindings/java_and_scala.ninja` |
+| `__COPY_XSPCOMM_LIB__` | `bool` | Copy the xspcomm library and headers into the generated project. | `cpp`, `golang`, `java` +4 | `lib/Makefile`, `lib/rules/discover_build_inputs.py`, `lib/rules/project.json` +1 |
 
 ## data — structured values consumed by loops (4)
 

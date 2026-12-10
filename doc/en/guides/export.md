@@ -18,7 +18,7 @@ To use a different Python package name, such as `Arithmetic`, add `--tname Arith
 
 ### Incremental builds
 
-Open `build.ninja` to see the simulator command, the DUT library and (for `mem_direct`) the address probe. The files it includes from `rules/` are named for their contents:
+The generated `Makefile` names the package directory, the files you will use, and the example to edit. Open `build.ninja` for the simulator command, the DUT library and, for `mem_direct`, the address probe. It includes these files from `rules/`.
 
 - `compile_and_link_rules.ninja`: compiler, archiver and linker commands.
 - `language_binding_and_packaging.ninja`: binding, packaging and test steps for the selected language.
@@ -32,6 +32,7 @@ Edit `config.ninja` to set `cxx`, `cxxflags`, `ldflags`, `ldlibs`, `simflags` or
 ```sh
 make -C build/Adder -j4          # build and package with one job budget
 make -C build/Adder test         # run the language example and propagate its exit status
+ninja -C build/Adder -t query _UT_Adder.so package  # inspect the Python extension inputs and package contents
 ninja -C build/Adder -n -d explain
 ninja -C build/Adder -t commands compile  # show the expanded simulator, compiler and linker commands
 ```

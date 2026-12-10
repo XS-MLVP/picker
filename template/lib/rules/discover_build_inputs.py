@@ -59,9 +59,11 @@ def settings(cfg):
         values['cxx'] = shlex.split(env['CXX'])
     lines = ['# Build-machine settings; edit config.ninja or pass overrides to Make.',
              'simulator_file = ' + tool.replace('$', '$$'),
-             'simulator_dir = ' + arguments([Path(tool).parent]),
-             'pkg = ' + ('UT_' + cfg['top'] if enabled('VERBOSE') else '.'),
-             'release_target = ' + ('test' if enabled('EXAMPLE') else 'package')]
+             'simulator_dir = ' + arguments([Path(tool).parent])]
+    if 'VERBOSE' in env:
+        lines.append('package_dir = ' + ('UT_' + cfg['top'] if enabled('VERBOSE') else '.'))
+    if 'EXAMPLE' in env:
+        lines.append('release_target = ' + ('test' if enabled('EXAMPLE') else 'package'))
 ## if __SIMULATOR__ == "verilator"
     trace = env.get('TRACE', cfg['trace'])
     features = ['trace_' + trace] if trace in ('fst', 'vcd') else []
@@ -102,7 +104,7 @@ def settings(cfg):
     javac = shutil.which('javac')
     if home or javac:
         jni = (Path(home) if home else Path(javac).resolve().parents[1]) / 'include'
-        values['binding_includes'] = ['-I' + str(jni), '-I' + str(jni / '{% if __SHARED_LIB_SUFFIX__ == "dylib" %}darwin{% else %}linux{% endif %}')]
+        values['jni_includes'] = ['-I' + str(jni), '-I' + str(jni / '{% if __SHARED_LIB_SUFFIX__ == "dylib" %}darwin{% else %}linux{% endif %}')]
 ## endif
 ## if __RW_TYPE__ == "MEM_DIRECT"
     values['probe_ldlibs'] = flags(env.get('LDLIBS', ''))
@@ -214,7 +216,8 @@ def discover(cfg, pkg, model, args):
     header = {% if __SIMULATOR__ == "verilator" %}Path(model['root_header']){% else %}None{% endif %}
     edges, objects = probe_objects(sources, header, args, mode, int(jobs), Path('mem_direct'), ' || build/addresses.json')
     lines.extend(edges)
-    lines.append('build mem_direct/export.bin: link_probes ' + objects + ' | build/$libname link-inputs{% if __SIMULATOR__ == "verilator" %} build/libDPI$top.a{% endif %}')
+    lines.append('build mem_direct/export.bin: link_probes ' + objects +
+                 f' | build/libUT{top}.{{__SHARED_LIB_SUFFIX__}} link-inputs{% if __SIMULATOR__ == "verilator" %} build/libDPI{top}.a{% endif %}')
 ## endif
     variables = [k + ' = ' + arguments(v) for k, v in values.items() if v]
     write('rules/discovered_sources_and_sdk_files.ninja',

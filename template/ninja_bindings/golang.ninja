@@ -1,13 +1,15 @@
-proxy = $stage/$ut.go
-extension = $stage/$ut.so
-swig_args = -go -intgosize 64 -module $ut
-
-## include "swig_native_extension.ninja"
+build build/binding/wrapper.cpp | $go_package_dir/UT_{{top}}.go: swig golang/dut.i | dut_base.hpp
+  swig_args = -go -intgosize 64 -module UT_{{top}}
+build build/binding/wrapper.o: cxx build/binding/wrapper.cpp || build/model.json
+  extra = -I$go_package_dir -Ibuild/binding -DENABLE_XCOROUTINE=true
+build $go_package_dir/UT_{{top}}.so: shared build/binding/wrapper.o | {{staged_libraries}} link-inputs
+  libs = -L$go_package_dir -lUT{{top}} $binding_runtime_flags
 
 build example.go: copy golang/example.go
-build $stage/${ut}_Wrapper.go: copy golang/dut.go
-build $stage/go.mod: copy golang/go.mod
-build package: phony $extension $proxy $stage/${ut}_Wrapper.go $stage/go.mod $database runtime-files example.go
+build $go_package_dir/UT_{{top}}_Wrapper.go: copy golang/dut.go
+build $go_package_dir/go.mod: copy golang/go.mod
+build package: phony $go_package_dir/UT_{{top}}.so $go_package_dir/UT_{{top}}.go $go_package_dir/UT_{{top}}_Wrapper.go $
+    $go_package_dir/go.mod $go_package_dir/{{top}}.xscfg runtime-files binding-libs example.go
 build test: run package
-  cmd = env GO111MODULE=off GOPATH="$$PWD/$pkg/golang":{{ninja_arg(__XSPCOMM_GOLANG__)}} go run example.go
-  label = Test $ut
+  cmd = env GO111MODULE=off GOPATH="$$PWD/$package_dir/golang":{{ninja_arg(__XSPCOMM_GOLANG__)}} go run example.go
+  label = Test UT_{{top}}

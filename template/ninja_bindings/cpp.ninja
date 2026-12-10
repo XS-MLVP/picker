@@ -1,21 +1,21 @@
 build example.cpp: copy cpp/example.cpp
-build $pkg/$ut.hpp: copy cpp/dut.hpp
-build $pkg/$ut.cpp: copy cpp/dut.cpp
+build $package_dir/UT_{{top}}.hpp: copy cpp/dut.hpp
+build $package_dir/UT_{{top}}.cpp: copy cpp/dut.cpp
 ## if __SIMULATOR__ == "gsim"
-build cpp-headers: phony $pkg/$ut.hpp runtime-files
+build cpp-headers: phony $package_dir/UT_{{top}}.hpp runtime-files
 ## else
-build $pkg/${ut}_dpi.hpp: copy $dpi_header
-build cpp-headers: phony $pkg/$ut.hpp $pkg/${ut}_dpi.hpp
+build $package_dir/UT_{{top}}_dpi.hpp: copy $dpi_header
+build cpp-headers: phony $package_dir/UT_{{top}}.hpp $package_dir/UT_{{top}}_dpi.hpp
 ## endif
 
-build build/binding/dut.o: cxx $pkg/$ut.cpp | cpp-headers
-  extra = -I$pkg -DENABLE_XCOROUTINE=true
+build build/binding/dut.o: cxx $package_dir/UT_{{top}}.cpp | cpp-headers
+  extra = -I$package_dir -DENABLE_XCOROUTINE=true
 build build/binding/example.o: cxx example.cpp | cpp-headers
-  extra = -I$pkg -DENABLE_XCOROUTINE=true
-build $pkg/UT${top}_example: link build/binding/dut.o build/binding/example.o | binding-libs link-inputs
-  libs = $binding_libs
+  extra = -I$package_dir -DENABLE_XCOROUTINE=true
+build $package_dir/UT{{top}}_example: link build/binding/dut.o build/binding/example.o | {{staged_libraries}} link-inputs
+  libs = -L$package_dir -lUT{{top}} $binding_runtime_flags
 
-build package: phony $pkg/UT${top}_example $database runtime-files
+build package: phony $package_dir/UT{{top}}_example $package_dir/{{top}}.xscfg runtime-files binding-libs
 build test: run package
-  cmd = ./$pkg/UT${top}_example
-  label = Test $ut
+  cmd = ./$package_dir/UT{{top}}_example
+  label = Test UT_{{top}}

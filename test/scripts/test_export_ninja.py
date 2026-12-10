@@ -42,7 +42,10 @@ class NinjaExport(unittest.TestCase):
         self.simulate(8)
         manifest = (self.project / 'build.ninja').read_text()
         self.assertIn('verilator --cc', manifest)
-        self.assertIn('swig -c++', (self.project / 'rules/language_binding_and_packaging.ninja').read_text())
+        binding = (self.project / 'rules/language_binding_and_packaging.ninja').read_text()
+        self.assertIn('swig -c++', binding)
+        self.assertIn('$package_dir/libUT_Sum.py: swig python/dut.i', binding)
+        self.assertIn('$package_dir/_UT_Sum.so: shared build/binding/wrapper.o | $package_dir/libUTSum.so', binding)
         source_list = self.project / 'rules/discovered_sources_and_sdk_files.ninja'
         self.assertIn('VSum.cpp', source_list.read_text())
         self.assertFalse((self.project / 'rules/native.py').exists())
@@ -70,6 +73,12 @@ class NinjaExport(unittest.TestCase):
         self.command(['ninja', '-j2'])
         self.simulate(12)
         self.assertFalse((self.project / 'xspcomm/xspcomm').exists())
+
+        self.command(['make', 'VERBOSE=ON', 'NPROC=2'])
+        self.assertIn('    UT_Sum/_UT_Sum.so\n', self.command(['ninja', '-t', 'query', 'package']))
+        self.command([sys.executable, '-c', 'from UT_Sum import DUTSum; d=DUTSum(); d.Finish()'])
+        self.command(['make', 'NPROC=2'])
+        self.assertIn('    _UT_Sum.so\n', self.command(['ninja', '-t', 'query', 'package']))
 
         (self.project / 'python/example.py').write_text('raise SystemExit(42)\n')
         self.command(['make', 'EXAMPLE=ON', 'NPROC=2'], success=False)
