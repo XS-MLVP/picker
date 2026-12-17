@@ -26,7 +26,7 @@ page agree. UVM transaction templates are rendered by `src/parser/uvm.cpp` from 
 3. Run `python scripts/check_render_tags.py --docs` to regenerate this page.
 4. Run `python scripts/check_render_tags.py` before committing; CI runs the same check.
 
-58 entries are declared.
+59 entries are declared.
 
 ## meta — project identity (7)
 
@@ -40,7 +40,7 @@ page agree. UVM transaction templates are rendered by `src/parser/uvm.cpp` from 
 | `__GENERATOR_PICKER_PATH__` | `path` | Absolute path of the picker executable used by the generated Makefile. | `lib` | `lib/Makefile` |
 | `__GENERATOR_TEMPLATE_PATH__` | `path` | Absolute path of the template directory used for this export. | `lib` | `lib/CMakeLists.txt`, `lib/Makefile` |
 
-## build — build and runtime configuration (13)
+## build — build and runtime configuration (14)
 
 | Tag | Type | Description | Producers | Used by |
 |---|---|---|---|---|
@@ -57,6 +57,7 @@ page agree. UVM transaction templates are rendered by `src/parser/uvm.cpp` from 
 | `__VERBOSE__` | `onoff` | Keep intermediate build files and print build details. | `lib` | `lib/Makefile` |
 | `__EXAMPLE__` | `onoff` | Generate and run the language example after building. | `lib` | `lib/Makefile` |
 | `__CHECKPOINTS__` | `onoff` | Enable simulator save/restore support. | `lib` | `lib/Makefile` |
+| `__WAVE_FILE_NAME_CPP_LITERAL__` | `string` | C++ string literal for the GSIM waveform output path. | `firrtl` | `lib/dut_base.cpp` |
 
 ## feature — feature switches (7)
 

@@ -8,14 +8,15 @@
 | --- | --- | --- |
 | `verilator` | Verilator 与 C++ 编译器 | 默认选项；本文教程使用此环境 |
 | `vcs` | VCS 及其许可证；FSDB 需要 Verdi | 提供 DPI/VPI、波形和代码覆盖率适配 |
-| `gsim` | GSIM 配套工具链 | 提供导出、仿真推进和原生信号访问适配 |
+| `gsim` | GSIM `master-2026-12-14-4ffac76` 或更新版本 | 支持 FIRRTL 导出、Python/C++/Java 包装、仿真推进、原生信号访问与 FST 波形 |
 | `uvs` | UVS 配套工具链及许可证 | 提供仿真推进和 USDB 波形适配 |
 
 波形和检查点需在导出时启用：
 
 | 功能 | 导出选项 | 支持情况 |
 | --- | --- | --- |
-| FST / VCD 波形 | `-w trace.fst` / `-w trace.vcd` | Verilator |
+| FST 波形 | `-w trace.fst` | Verilator；GSIM release `master-2026-12-14-4ffac76` 或更新版本 |
+| VCD 波形 | `-w trace.vcd` | Verilator |
 | FSDB 波形 | `-w trace.fsdb` | VCS + Verdi |
 | USDB 波形 | `-w trace.usdb` | UVS |
 | 代码覆盖率 | `--coverage` | Verilator、VCS；具体指标由编译配置决定 |
@@ -26,6 +27,10 @@
 使用 `--timing` 时，Picker 自动检测模型头的 C++20 协程要求；使用 GCC 时还会加上
 `-fcoroutines`。在生成的工程中，CMake 会把已配置的 C++ 编译器、工具链参数以及
 Verilator 模型的预处理定义和链接依赖传给地址生成器的 Makefile。
+
+GSIM 导出直接使用 FIRRTL 输入，并支持 Python、C++ 和 Java 绑定以及 `--rw mem_direct`。
+FST 文件可以在导出时指定，也可以在运行时切换。GSIM 运行时尚未实现 VCD、DPI/VPI、
+代码覆盖率和检查点；`RefreshComb()` 目前也不会为 GSIM 重新计算组合逻辑。
 
 使用 GCC 或 Clang 构建 Verilator 地址生成器时，默认使用 `MEM_DIRECT_PCH=auto`。构建会复用已有的
 预编译头。GCC 至少有 3 个目标文件待编译，且按 `make -j` 和可用 CPU 数量计算需要分多批

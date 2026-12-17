@@ -13,13 +13,24 @@ if(SIMULATOR STREQUAL "gsim")
 	message(STATUS "Using gsim executable: ${GSIM_EXECUTABLE} in workspace ${CMAKE_CURRENT_BINARY_DIR}")
 	message(STATUS "SOURCE DIR: ${CMAKE_CURRENT_SOURCE_DIR}")
 	file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/_SRC)
+	if(TRACE STREQUAL "fst")
+		list(APPEND GSIM_FLAG_LIST --trace-fst)
+	elseif(NOT TRACE STREQUAL "OFF" AND NOT TRACE STREQUAL "")
+		message(FATAL_ERROR "GSIM only supports FST waveforms")
+	endif()
+	# GSIM leaves this support source behind when regenerating without tracing.
+	file(REMOVE "${CMAKE_CURRENT_BINARY_DIR}/_SRC/gsim_fst_impl.cpp")
 	execute_process(
 			WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 			COMMAND
 				${GSIM_EXECUTABLE} ${GSIM_FLAG_LIST} --dir=_SRC
 				${CMAKE_CURRENT_SOURCE_DIR}/${ModuleName}.fir
 			COMMAND_ECHO STDOUT
+			RESULT_VARIABLE GSIM_RESULT
 			)
+	if(NOT GSIM_RESULT STREQUAL "0")
+		message(FATAL_ERROR "gsim failed to generate C++ sources (exit code ${GSIM_RESULT})")
+	endif()
 	include_directories(${CMAKE_CURRENT_BINARY_DIR}/_SRC)
 	file(GLOB GSIM_GENERATED_SOURCES "${CMAKE_CURRENT_BINARY_DIR}/_SRC/*.cpp")
 
@@ -61,5 +72,10 @@ if(SIMULATOR STREQUAL "gsim")
     -static-libstdc++
     ${GMP_LIBRARIES}
 	)
+	if(TRACE STREQUAL "fst")
+		find_package(Threads REQUIRED)
+		find_package(ZLIB REQUIRED)
+		target_link_libraries(${ModuleName} PRIVATE Threads::Threads ZLIB::ZLIB)
+	endif()
 
 endif()

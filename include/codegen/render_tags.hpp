@@ -212,6 +212,9 @@ namespace picker::codegen::tags {
     X(wave_file_name, "__WAVE_FILE_NAME__", build, string, embedded, \
       "Waveform file name used by the SystemVerilog templates embedded in C++.", \
       "C++ 内嵌 SystemVerilog 模板使用的波形文件名。") \
+    X(wave_file_name_cpp_literal, "__WAVE_FILE_NAME_CPP_LITERAL__", build, string, template_tag, \
+      "C++ string literal for the GSIM waveform output path.", \
+      "GSIM 波形输出路径对应的 C++ 字符串字面量。") \
     X(dump_var_options, "__DUMP_VAR_OPTIONS__", build, string, embedded, \
       "Extra `$dumpvars` arguments from the `DUMPVARS_OPTION` environment variable.", \
       "来自 `DUMPVARS_OPTION` 环境变量的额外 `$dumpvars` 参数。") \

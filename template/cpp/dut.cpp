@@ -1,5 +1,7 @@
 #include "UT_{{__TOP_MODULE_NAME__}}.hpp"
+#if !defined(USE_GSIM)
 #include "UT_{{__TOP_MODULE_NAME__}}_dpi.hpp"
+#endif
 
 UT{{__TOP_MODULE_NAME__}}::UT{{__TOP_MODULE_NAME__}}() {
     this->dut = new DutUnifiedBase();

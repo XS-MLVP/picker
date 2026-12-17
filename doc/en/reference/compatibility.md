@@ -8,14 +8,15 @@
 | --- | --- | --- |
 | `verilator` | Verilator and a C++ compiler | Default; used by the tutorials |
 | `vcs` | VCS and its license; Verdi for FSDB | DPI/VPI, waveform, and code coverage integration |
-| `gsim` | The GSIM toolchain | Export, simulation stepping, and native signal access integration |
+| `gsim` | GSIM `master-2026-12-14-4ffac76` or newer | FIRRTL export, Python/C++/Java wrappers, simulation stepping, native signal access, and FST waveforms |
 | `uvs` | The UVS toolchain and license | Simulation stepping and USDB waveform integration |
 
 Enable waveforms and checkpoints at export time:
 
 | Feature | Export option | Support |
 | --- | --- | --- |
-| FST / VCD waveforms | `-w trace.fst` / `-w trace.vcd` | Verilator |
+| FST waveforms | `-w trace.fst` | Verilator; GSIM release `master-2026-12-14-4ffac76` or newer |
+| VCD waveforms | `-w trace.vcd` | Verilator |
 | FSDB waveforms | `-w trace.fsdb` | VCS + Verdi |
 | USDB waveforms | `-w trace.usdb` | UVS |
 | Code coverage | `--coverage` | Verilator and VCS; enabled metrics depend on build configuration |
@@ -27,6 +28,11 @@ using C++17 for ordinary models. With `--timing`, Picker detects the model heade
 C++20 coroutine requirements. GCC also receives `-fcoroutines`. In a generated
 project, CMake passes its configured C++ compiler, toolchain flags and Verilator's
 model definitions and link dependencies to the address-generator Makefile.
+
+GSIM exports use the FIRRTL input directly and support `--rw mem_direct` with the
+Python, C++, and Java bindings. FST files can be selected at export or changed at runtime.
+VCD, DPI/VPI, code coverage, and checkpoints are not implemented by the GSIM
+runtime. `RefreshComb()` does not currently evaluate combinational logic for GSIM.
 
 Verilator address generators built with GCC or Clang use `MEM_DIRECT_PCH=auto` by default.
 The build reuses a cached header. For a cold GCC build, it creates one if at
