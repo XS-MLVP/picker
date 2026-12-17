@@ -9,7 +9,9 @@
 
 %{
 #include "dut_base.hpp"
+{% if __SIMULATOR__ != "gsim" %}
 #include "UT_{{__TOP_MODULE_NAME__}}_dpi.hpp"
+{% endif %}
 %}
 
 %define USE_{{ upper(__SIMULATOR__) }}
@@ -37,7 +39,9 @@
 %apply char {int8_t}
 
 %include "dut_base.hpp"
+{% if __SIMULATOR__ != "gsim" %}
 %include "UT_{{__TOP_MODULE_NAME__}}_dpi.hpp"
+{% endif %}
 
 %{
 // Default null DPI read and write

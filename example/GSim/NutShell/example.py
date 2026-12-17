@@ -6,7 +6,7 @@ except:
     except:
         from __init__ import *
 
-from xspcomm import ComUseDataArray
+from xspcomm import XByteBuffer
 
 def load_bin(dut: DUTSimTop, bin_file: str):
     try:
@@ -16,7 +16,7 @@ def load_bin(dut: DUTSimTop, bin_file: str):
         print(f"Error: File {bin_file} not found.")
         return False
     address = dut.xcfg.Address("mem$rdata_mem$mem")
-    bin_array = ComUseDataArray(address, len(data))
+    bin_array = XByteBuffer(address, len(data))
     bin_array.FromBytes(data)
     print(f"Loading {bin_file} ({len(data)} bytes) to address {hex(address)}")
     return True

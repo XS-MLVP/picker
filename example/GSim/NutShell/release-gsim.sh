@@ -10,26 +10,27 @@ fi
 
 OUT_ROOT="${OUT_ROOT:-output}"
 OUT_DIR="${OUT_ROOT}/NutShell"
+SOURCE_DIR="example/GSim/NutShell"
 
 rm -rf "$OUT_DIR"
-if [ ! -f example/GSim/NutShell/SimTop-nutshell.fir ]; then
-    tar -xf example/GSim/NutShell/SimTop-nutshell.tar.bz2 -C example/GSim/NutShell/
+if [ ! -f "${SOURCE_DIR}/SimTop-nutshell.fir" ]; then
+	tar -xf "${SOURCE_DIR}/SimTop-nutshell.tar.bz2" -C "${SOURCE_DIR}/"
 fi
-./build/bin/picker export example/GSim/NutShell/SimTop-nutshell.fir --rw mem_direct --autobuild false --sim gsim --tdir "$OUT_DIR" "$@"
+./build/bin/picker export "${SOURCE_DIR}/SimTop-nutshell.fir" --rw mem_direct --autobuild false --sim gsim --tdir "$OUT_DIR" "$@"
 # if python in $@, then it will generate python binding
 if [[ $* == *"python"* ]]; then
-    cp example/GSim/NutShell/example.py "$OUT_DIR/python/"
-    cp example/GSim/NutShell/microbench-NutShell.bin "$OUT_DIR/"
+    cp "${SOURCE_DIR}/example.py" "$OUT_DIR/python/"
+    cp "${SOURCE_DIR}/microbench-NutShell.bin" "$OUT_DIR/"
 elif [[ $* == *"java"* ]]; then
-    cp example/GSim/NutShell/example.java "$OUT_DIR/java/"
+    cp "${SOURCE_DIR}/example.java" "$OUT_DIR/java/"
 elif [[ $* == *"scala"* ]]; then
-    cp example/GSim/NutShell/example.scala "$OUT_DIR/scala/"
+    cp "${SOURCE_DIR}/example.scala" "$OUT_DIR/scala/"
 elif [[ $* == *"golang"* ]]; then
-    cp example/GSim/NutShell/example.go "$OUT_DIR/golang/"
+    cp "${SOURCE_DIR}/example.go" "$OUT_DIR/golang/"
 elif [[ $* == *"lua"* ]]; then
-    cp example/GSim/NutShell/example.lua "$OUT_DIR/lua/"
+    cp "${SOURCE_DIR}/example.lua" "$OUT_DIR/lua/"
 elif [[ $* == *"cpp"* ]]; then
-    cp example/GSim/NutShell/example.cpp "$OUT_DIR/cpp/"
+    cp "${SOURCE_DIR}/example.cpp" "$OUT_DIR/cpp/"
 else
     echo "No example file copied, use default config."
 fi

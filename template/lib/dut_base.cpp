@@ -480,6 +480,12 @@ DutGSimBase::DutGSimBase(int argc, char **argv)
 void DutGSimBase::init(int argc, char **argv)
 {
     this->top = new S{{__TOP_MODULE_NAME__}}();
+#ifdef GSIM_TRACE_FST
+{% if __TRACE__ == "fst" %}
+    this->top->setWaveformPath({{__WAVE_FILE_NAME_CPP_LITERAL__}});
+    this->top->enableWaveform();
+{% endif %}
+#endif
     // Init pin mem address
     {% if __SIMULATOR__ == "gsim" %}
     {% for pin in __MODULE_EXTERNAL_PINS__ %}
@@ -494,6 +500,9 @@ int DutGSimBase::Step(uint64_t cycle, bool dump)
     if(dump) {
         for (uint64_t i = 0; i < cycle; i++) {
             this->top->step();
+#ifdef GSIM_TRACE_FST
+            this->top->dump();
+#endif
         }
     }
     this->update_read();
@@ -511,24 +520,54 @@ int DutGSimBase::Finish()
 
 void DutGSimBase::SetWaveform(const char *filename)
 {
+#ifdef GSIM_TRACE_FST
+    if (filename == nullptr || !std::string(filename).ends_with(".fst")) {
+        XFatal("GSIM trace file must be .fst format");
+    }
+    if (this->top == nullptr) return;
+    this->top->setWaveformPath(filename);
+    this->top->enableWaveform();
+#else
+    XFatal("GSIM waveform support is not enabled; export with -w <file>.fst");
+#endif
 }
 
 void DutGSimBase::FlushWaveform()
 {
+#ifdef GSIM_TRACE_FST
+    if (this->top != nullptr) this->top->flushWaveform();
+#endif
 }
 
 bool DutGSimBase::ResumeWaveformDump()
 {
+#ifdef GSIM_TRACE_FST
+    if (this->top == nullptr) return false;
+    this->top->enableWaveform();
+    return true;
+#else
     return false;
+#endif
 }
 
 bool DutGSimBase::PauseWaveformDump()
 {
+#ifdef GSIM_TRACE_FST
+    if (this->top == nullptr) return false;
+    this->top->disableWaveform();
+    return true;
+#else
     return false;
+#endif
 }
 
 void DutGSimBase::WaveformEnable(bool enable)
 {
+#ifdef GSIM_TRACE_FST
+    if (this->top == nullptr) return;
+    if (enable) this->top->enableWaveform();
+    else this->top->disableWaveform();
+#endif
 }
 
 void DutGSimBase::SetCoverage(const char *filename)
@@ -1376,11 +1415,14 @@ void DutUnifiedBase::atClone()
 }
 void DutUnifiedBase::SetWaveform(const char *filename)
 {
-    return this->dut->SetWaveform(filename);
+    this->dut->SetWaveform(filename);
+#if defined(USE_GSIM) && defined(GSIM_TRACE_FST)
+    this->waveform_paused = 0;
+#endif
 }
 void DutUnifiedBase::SetWaveform(const std::string filename)
 {
-    return this->dut->SetWaveform(filename.c_str());
+    return this->SetWaveform(filename.c_str());
 }
 std::string DutUnifiedBase::GetWaveFormat()
 {
@@ -1392,12 +1434,16 @@ void DutUnifiedBase::FlushWaveform()
 }
 bool DutUnifiedBase::ResumeWaveformDump()
 {
+#if !defined(USE_GSIM) || defined(GSIM_TRACE_FST)
     this->waveform_paused = 0;
+#endif
     return this->dut->ResumeWaveformDump();
 }
 bool DutUnifiedBase::PauseWaveformDump()
 {
+#if !defined(USE_GSIM) || defined(GSIM_TRACE_FST)
     this->waveform_paused = 1;
+#endif
     return this->dut->PauseWaveformDump();
 }
 int DutUnifiedBase::WaveformPaused()
@@ -1406,7 +1452,10 @@ int DutUnifiedBase::WaveformPaused()
 }
 void DutUnifiedBase::WaveformEnable(bool enable)
 {
-    return this->dut->WaveformEnable(enable);
+    this->dut->WaveformEnable(enable);
+#if defined(USE_GSIM) && defined(GSIM_TRACE_FST)
+    this->waveform_paused = !enable;
+#endif
 }
 int DutUnifiedBase::CheckPoint(const char *filename)
 {

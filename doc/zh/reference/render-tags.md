@@ -25,7 +25,7 @@
 3. 运行 `python scripts/check_render_tags.py --docs` 重新生成本页。
 4. 提交前运行 `python scripts/check_render_tags.py`，CI 会执行同一检查。
 
-当前共有 58 个登记项。
+当前共有 59 个登记项。
 
 ## meta — 项目身份 (7)
 
@@ -39,7 +39,7 @@
 | `__GENERATOR_PICKER_PATH__` | `path` | 生成 Makefile 中调用的 picker 可执行文件绝对路径。 | `lib` | `lib/Makefile` |
 | `__GENERATOR_TEMPLATE_PATH__` | `path` | 本次导出使用的模板目录绝对路径。 | `lib` | `lib/CMakeLists.txt`, `lib/Makefile` |
 
-## build — 构建与运行配置 (13)
+## build — 构建与运行配置 (14)
 
 | 变量 | 类型 | 说明 | 生产者 | 使用方 |
 |---|---|---|---|---|
@@ -56,6 +56,7 @@
 | `__VERBOSE__` | `onoff` | 保留中间构建文件并输出详细构建信息。 | `lib` | `lib/Makefile` |
 | `__EXAMPLE__` | `onoff` | 构建后生成并运行目标语言示例。 | `lib` | `lib/Makefile` |
 | `__CHECKPOINTS__` | `onoff` | 启用模拟器存档/恢复（checkpoint）支持。 | `lib` | `lib/Makefile` |
+| `__WAVE_FILE_NAME_CPP_LITERAL__` | `string` | GSIM 波形输出路径对应的 C++ 字符串字面量。 | `firrtl` | `lib/dut_base.cpp` |
 
 ## feature — 功能开关 (7)
 
