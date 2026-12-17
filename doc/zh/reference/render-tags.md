@@ -31,8 +31,8 @@
 
 | 变量 | 类型 | 说明 | 生产者 | 使用方 |
 |---|---|---|---|---|
-| `__TOP_MODULE_NAME__` | `string` | 导出顶层模块名，用于生成代码中的类名、文件名和目标名。 | `cpp`, `golang`, `java` +5 | `sv`, `cpp/CMakeLists.txt`, `cpp/Makefile` +40 |
-| `__SHARED_LIB_SUFFIX__` | `string` | 平台动态库后缀（`so`、`dylib` 或 `dll`）。 | `cpp`, `golang`, `java` +2 | `cpp/Makefile`, `golang/Makefile`, `java/cmake/verilator.cmake` +4 |
+| `__TOP_MODULE_NAME__` | `string` | 导出顶层模块名，用于生成代码中的类名、文件名和目标名。 | `cpp`, `golang`, `java` +5 | `sv`, `cpp/CMakeLists.txt`, `cpp/Makefile` +42 |
+| `__SHARED_LIB_SUFFIX__` | `string` | 平台动态库后缀（`so`、`dylib` 或 `dll`）。 | `cpp`, `golang`, `java` +2 | `cpp/Makefile`, `golang/Makefile`, `java/cmake/gsim.cmake` +6 |
 | `__JNI_LIB_SUFFIX__` | `string` | JNI 库后缀；macOS 上会把 `dylib` 改写为 `jnilib`。 | `java`, `scala` | `java/dut.java`, `scala/dut.java` |
 | `__LIB_DPI_FUNC_NAME_HASH__` | `string` | 每次导出生成的随机哈希，嵌入 DPI 函数名以避免多实例冲突。 | `firrtl`, `lib`, `sv` | `sv`, `lib/dut_base.cpp`, `lib/dut_base.hpp` |
 | `__CONFIG_MODEL_ID__` | `string` | 生成模型及其唯一 `.xscfg` 配置数据库的身份标识。 | `lib` | `cpp/dut.cpp`, `golang/dut.go`, `java/dut.java` +3 |
@@ -74,9 +74,9 @@
 
 | 变量 | 类型 | 说明 | 生产者 | 使用方 |
 |---|---|---|---|---|
-| `__XSPCOMM_LIB__` | `path` | xspcomm 动态库所在目录。 | `cpp`, `golang`, `java` +4 | `cpp/CMakeLists.txt`, `cpp/Makefile`, `cpp/cmake/uvs.cmake` +20 |
+| `__XSPCOMM_LIB__` | `path` | xspcomm 动态库所在目录。 | `cpp`, `golang`, `java` +4 | `cpp/CMakeLists.txt`, `cpp/Makefile`, `cpp/cmake/gsim.cmake` +25 |
 | `__XSPCOMM_INCLUDE__` | `path` | xspcomm C++ 头文件目录。 | `cpp`, `lib`, `mem_direct` | `cpp/CMakeLists.txt`, `cpp/Makefile`, `golang/CMakeLists.txt` +6 |
-| `__XSPCOMM_JAR__` | `path` | xspcomm 的 Java/Scala jar 路径。 | `java`, `scala` | `java/Makefile`, `java/cmake/vcs.cmake`, `java/cmake/verilator.cmake` +3 |
+| `__XSPCOMM_JAR__` | `path` | xspcomm 的 Java/Scala jar 路径。 | `java`, `scala` | `java/Makefile`, `java/cmake/gsim.cmake`, `java/cmake/vcs.cmake` +5 |
 | `__XSPCOMM_PYTHON__` | `path` | xspcomm 的 Python 包路径。 | `python` | `python/Makefile` |
 | `__XSPCOMM_LUA__` | `path` | xspcomm 的 Lua 模块路径。 | `lua` | `lua/Makefile` |
 | `__XSPCOMM_GOLANG__` | `path` | xspcomm 的 Go 包路径。 | `golang` | `golang/Makefile` |

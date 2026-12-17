@@ -32,8 +32,8 @@ page agree. UVM transaction templates are rendered by `src/parser/uvm.cpp` from 
 
 | Tag | Type | Description | Producers | Used by |
 |---|---|---|---|---|
-| `__TOP_MODULE_NAME__` | `string` | Name of the exported top module; used for generated class, file and target names. | `cpp`, `golang`, `java` +5 | `sv`, `cpp/CMakeLists.txt`, `cpp/Makefile` +40 |
-| `__SHARED_LIB_SUFFIX__` | `string` | Platform shared-library suffix (`so`, `dylib` or `dll`). | `cpp`, `golang`, `java` +2 | `cpp/Makefile`, `golang/Makefile`, `java/cmake/verilator.cmake` +4 |
+| `__TOP_MODULE_NAME__` | `string` | Name of the exported top module; used for generated class, file and target names. | `cpp`, `golang`, `java` +5 | `sv`, `cpp/CMakeLists.txt`, `cpp/Makefile` +42 |
+| `__SHARED_LIB_SUFFIX__` | `string` | Platform shared-library suffix (`so`, `dylib` or `dll`). | `cpp`, `golang`, `java` +2 | `cpp/Makefile`, `golang/Makefile`, `java/cmake/gsim.cmake` +6 |
 | `__JNI_LIB_SUFFIX__` | `string` | JNI library suffix; `dylib` is rewritten to `jnilib` on macOS. | `java`, `scala` | `java/dut.java`, `scala/dut.java` |
 | `__LIB_DPI_FUNC_NAME_HASH__` | `string` | Per-export hash embedded in generated DPI function names. | `firrtl`, `lib`, `sv` | `sv`, `lib/dut_base.cpp`, `lib/dut_base.hpp` |
 | `__CONFIG_MODEL_ID__` | `string` | Identity of the generated model and its single `.xscfg` database. | `lib` | `cpp/dut.cpp`, `golang/dut.go`, `java/dut.java` +3 |
@@ -75,9 +75,9 @@ page agree. UVM transaction templates are rendered by `src/parser/uvm.cpp` from 
 
 | Tag | Type | Description | Producers | Used by |
 |---|---|---|---|---|
-| `__XSPCOMM_LIB__` | `path` | Directory containing the xspcomm shared library. | `cpp`, `golang`, `java` +4 | `cpp/CMakeLists.txt`, `cpp/Makefile`, `cpp/cmake/uvs.cmake` +20 |
+| `__XSPCOMM_LIB__` | `path` | Directory containing the xspcomm shared library. | `cpp`, `golang`, `java` +4 | `cpp/CMakeLists.txt`, `cpp/Makefile`, `cpp/cmake/gsim.cmake` +25 |
 | `__XSPCOMM_INCLUDE__` | `path` | xspcomm C++ include directory. | `cpp`, `lib`, `mem_direct` | `cpp/CMakeLists.txt`, `cpp/Makefile`, `golang/CMakeLists.txt` +6 |
-| `__XSPCOMM_JAR__` | `path` | xspcomm Java/Scala jar path. | `java`, `scala` | `java/Makefile`, `java/cmake/vcs.cmake`, `java/cmake/verilator.cmake` +3 |
+| `__XSPCOMM_JAR__` | `path` | xspcomm Java/Scala jar path. | `java`, `scala` | `java/Makefile`, `java/cmake/gsim.cmake`, `java/cmake/vcs.cmake` +5 |
 | `__XSPCOMM_PYTHON__` | `path` | xspcomm Python package path. | `python` | `python/Makefile` |
 | `__XSPCOMM_LUA__` | `path` | xspcomm Lua module path. | `lua` | `lua/Makefile` |
 | `__XSPCOMM_GOLANG__` | `path` | xspcomm Go package path. | `golang` | `golang/Makefile` |
