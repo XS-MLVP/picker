@@ -25,7 +25,7 @@
 3. 运行 `python scripts/check_render_tags.py --docs` 重新生成本页。
 4. 提交前运行 `python scripts/check_render_tags.py`，CI 会执行同一检查。
 
-当前共有 59 个登记项。
+当前共有 58 个登记项。
 
 ## meta — 项目身份 (7)
 
@@ -52,11 +52,11 @@
 | `__VCS_CLOCK_PERIOD_HIGH__` | `string` | VCS 时钟高电平时间，单位 ps。 | `lib` | `lib/dut_base.cpp` |
 | `__VCS_CLOCK_PERIOD_LOW__` | `string` | VCS 时钟低电平时间，单位 ps。 | `lib` | `lib/dut_base.cpp` |
 | `__TRACE__` | `enum` | 波形格式（`vcd`、`fst`、`fsdb`、`usdb`）或 `OFF`。 | `firrtl`, `sv` | `lib/Makefile`, `lib/dut_base.cpp` |
+| `__WAVE_FILE_NAME__` | `string` | 已转义的波形文件名，用于 C++ 或 SystemVerilog 字符串的双引号内。 | `firrtl`, `sv` | `sv`, `lib/dut_base.cpp` |
 | `__VERDI_MODE__` | `enum` | Verdi 集成模式：`legacy` 或 `modern`。 | `lib`, `python` | `lib/cmake/vcs.cmake`, `python/dut.py` |
 | `__VERBOSE__` | `onoff` | 保留中间构建文件并输出详细构建信息。 | `lib` | `lib/Makefile` |
 | `__EXAMPLE__` | `onoff` | 构建后生成并运行目标语言示例。 | `lib` | `lib/Makefile` |
 | `__CHECKPOINTS__` | `onoff` | 启用模拟器存档/恢复（checkpoint）支持。 | `lib` | `lib/Makefile` |
-| `__WAVE_FILE_NAME_CPP_LITERAL__` | `string` | GSIM 波形输出路径对应的 C++ 字符串字面量。 | `firrtl` | `lib/dut_base.cpp` |
 
 ## feature — 功能开关 (7)
 
@@ -118,7 +118,6 @@
 
 | 变量 | 类型 | 说明 | 生产者 | 使用方 |
 |---|---|---|---|---|
-| `__WAVE_FILE_NAME__` | `string` | C++ 内嵌 SystemVerilog 模板使用的波形文件名。 | `firrtl`, `sv` | `sv` |
 | `__DUMP_VAR_OPTIONS__` | `string` | 来自 `DUMPVARS_OPTION` 环境变量的额外 `$dumpvars` 参数。 | `firrtl`, `sv` | `sv` |
 
 ## 内部键

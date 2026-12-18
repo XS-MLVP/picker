@@ -153,7 +153,7 @@ dut.Step()
     def test_cpp_step_and_rebuild_without_tracing(self):
         with tempfile.TemporaryDirectory(prefix="picker-gsim-cpp.") as directory:
             base = Path(directory)
-            trace = base / "cpp.fst"
+            trace = base / r'波形 "cpp"\trace.fst'
             output = self.export(base, "--lang", "cpp", "--verbose", "-w", str(trace))
             # The generated example calls Step once on a clocked counter.
             self.assertEqual(self.read_trace(trace)["gsim_cycle"], {1: 1})

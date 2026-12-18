@@ -1,6 +1,7 @@
 #include <cassert>
 #include <cstdlib>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "codegen/sv.hpp"
@@ -321,7 +322,6 @@ static void test_waveform_and_finish_fragments()
         nlohmann::json data{{"__TOP_MODULE_NAME__", "Top"}}, tree;
         picker::codegen::gen_sv_param(data, {{"Dut", 1, {{"clk", "input", -1, 0}}}},
                                      {}, tree, wave, simulator, access);
-        assert(data["__WAVE_FILE_NAME__"] == wave);
         assert(data["__LIB_DPI_FUNC_NAME_HASH__"] == "H");
         assert(data["__EXTEND_SV__"] ==
             "  export \"DPI-C\" function finish_H;\n"
@@ -336,6 +336,7 @@ static void test_waveform_and_finish_fragments()
         for (const auto access : {picker::SignalAccessType::DPI, picker::SignalAccessType::MEM_DIRECT}) {
             for (const std::string wave : {"", "trace.vcd", "trace.fst"}) {
                 const auto data = render("verilator", wave, access);
+                assert(data["__WAVE_FILE_NAME__"] == wave);
                 const auto expected = wave.empty() ? "" :
                     "  initial begin\n"
                     "    $dumpfile(\"" + wave + "\");\n"
@@ -355,6 +356,7 @@ static void test_waveform_and_finish_fragments()
                 assert(!contains_line(disabled_source, "initial begin"));
                 const auto wave = "trace." + format;
                 const auto enabled = render(simulator, wave, access);
+                assert(enabled["__WAVE_FILE_NAME__"] == wave);
                 const auto enabled_source = enabled["__SV_DUMP_WAVE__"].get<std::string>();
                 assert(enabled["__TRACE__"] == format);
                 assert(enabled["__DUMP_VAR_OPTIONS__"] == dump_options);
@@ -387,6 +389,15 @@ static void test_waveform_and_finish_fragments()
                 }
             }
         }
+    }
+
+    for (const auto &[simulator, format] : {std::pair{"verilator", "fst"}, std::pair{"vcs", "fsdb"},
+                                            std::pair{"uvs", "usdb"}}) {
+        const auto wave = std::string(R"(wave "run"\trace.)") + format;
+        const auto escaped = std::string(R"(wave \"run\"\\trace.)") + format;
+        const auto data = render(simulator, wave, picker::SignalAccessType::DPI);
+        assert(data["__WAVE_FILE_NAME__"] == escaped);
+        assert(contains_line(data["__SV_DUMP_WAVE__"].get<std::string>(), "(\"" + escaped + "\");"));
     }
 }
 
