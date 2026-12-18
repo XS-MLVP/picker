@@ -57,6 +57,37 @@ jobs:
     if: needs.branch-or-pr.outputs.run_build == 'true'
     uses: ./.github/workflows/portable-wheel.yml
 
+  gsim-runtime:
+    needs: portable-wheel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: picker-portable-wheel-x86_64
+          path: dist
+      - name: Run GSIM FST integration tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CC: clang-19
+          CXX: clang++-19
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-19 gtkwave libgmp-dev zlib1g-dev
+          gh release download master-2026-12-14-4ffac76 -R OpenXiangShan/gsim \
+            --pattern gsim-clang19.1.7-X64 --output "$RUNNER_TEMP/gsim"
+          echo "ecd16266d471d7fc537448343597cd46cab9c5ca5c2e87bb5d650e351e84505f  $RUNNER_TEMP/gsim" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/gsim"
+          export PATH="$RUNNER_TEMP:$PATH"
+          gsim --version
+          command -v fst2vcd
+          python -m pip install dist/*.whl 'uc-xcomm==2.1.0'
+          PICKER_BIN="$(command -v picker)" python test/scripts/test_gsim_waveform_runtime.py -v
+
   build-and-test:
     needs: branch-or-pr
     if: needs.branch-or-pr.outputs.run_build == 'true'

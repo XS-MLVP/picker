@@ -44,7 +44,7 @@ page agree. UVM transaction templates are rendered by `src/parser/uvm.cpp` from 
 
 | Tag | Type | Description | Producers | Used by |
 |---|---|---|---|---|
-| `__SIMULATOR__` | `enum` | Selected simulator: `verilator`, `vcs`, `uvs` or `gsim`. | `golang`, `java`, `lib` +4 | `golang/dut.i`, `java/dut.i`, `lib/Makefile` +10 |
+| `__SIMULATOR__` | `enum` | Selected simulator: `verilator`, `vcs`, `uvs` or `gsim`. | `golang`, `java`, `lib` +4 | `golang/dut.go`, `golang/dut.i`, `java/dut.i` +14 |
 | `__TARGET_LANGUAGE__` | `enum` | Language of the generated host project. | `lib` | `lib/Makefile` |
 | `__VFLAG__` | `string` | Simulator flags forwarded to the generated build. | `lib` | `lib/Makefile` |
 | `__CFLAG__` | `string` | C/C++ compiler flags forwarded to the generated build. | `lib` | `lib/Makefile` |

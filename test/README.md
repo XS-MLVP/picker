@@ -15,7 +15,7 @@ These scripts check the CLI and export/pack flows. Verilator and Python are the 
 | `make -C test all` | Integration suite / 集成测试 |
 | `make -C test smoke` | CLI smoke / CLI 冒烟 |
 | `make -C test gsim_smoke` | GSIM FST waveform export (no GSIM build required) / GSIM FST 波形导出（无需构建 GSIM） |
-| `python3 test/scripts/test_gsim_waveform_runtime.py` | GSIM waveform APIs and FST readback (requires GSIM and fst2vcd) / GSIM 波形 API 与 FST 读回（需要 GSIM 和 fst2vcd） |
+| `python3 test/scripts/test_gsim_waveform_runtime.py` | GSIM Python waveform APIs, C++ stepping, and FST readback (requires GSIM, Clang 19+, and fst2vcd) / GSIM Python 波形 API、C++ 步进与 FST 读回（需要 GSIM、Clang 19+ 和 fst2vcd） |
 | `make -C test export_python` | Python Adder export / Python 加法器 |
 | `make -C test export_vpi_python` | VPI export / VPI 导出 |
 | `make -C test export_filelist` | File lists / 文件列表 |

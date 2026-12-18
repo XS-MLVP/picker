@@ -43,7 +43,7 @@
 
 | 变量 | 类型 | 说明 | 生产者 | 使用方 |
 |---|---|---|---|---|
-| `__SIMULATOR__` | `enum` | 所选模拟器：`verilator`、`vcs`、`uvs` 或 `gsim`。 | `golang`, `java`, `lib` +4 | `golang/dut.i`, `java/dut.i`, `lib/Makefile` +10 |
+| `__SIMULATOR__` | `enum` | 所选模拟器：`verilator`、`vcs`、`uvs` 或 `gsim`。 | `golang`, `java`, `lib` +4 | `golang/dut.go`, `golang/dut.i`, `java/dut.i` +14 |
 | `__TARGET_LANGUAGE__` | `enum` | 生成宿主工程的目标语言。 | `lib` | `lib/Makefile` |
 | `__VFLAG__` | `string` | 传给生成工程构建的模拟器参数。 | `lib` | `lib/Makefile` |
 | `__CFLAG__` | `string` | 传给生成工程构建的 C/C++ 编译参数。 | `lib` | `lib/Makefile` |

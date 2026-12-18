@@ -53,6 +53,9 @@ function DUT{{__TOP_MODULE_NAME__}}:new(...)
     local self = setmetatable({}, DUT{{__TOP_MODULE_NAME__}})
     self.dut = lib.DutUnifiedBase(unpack(args))
     self.xclock = xsp.XClock(self.dut.pxcStep, self.dut.pSelf)
+    {% if __SIMULATOR__ == "gsim" %}
+    self.xclock:SetFastMode(xsp.FastMode_ONLY_STEP_RIS)
+    {% endif %}
     self.xport = xsp.XPort()
     self.xclock:Add(self.xport)
     self.xcfg = xsp.XSignalCFG(self.dut:GetXSignalCFGPath(), self.dut:GetXSignalCFGBasePtr(), "{{__CONFIG_MODEL_ID__}}")

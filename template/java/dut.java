@@ -81,6 +81,9 @@ public class UT_{{__TOP_MODULE_NAME__}} {
     private void initDut(){
         this.xport = new XPort();
         this.xclock = new XClock(this.dut.getPxcStep(), this.dut.getPSelf());
+        {% if __SIMULATOR__ == "gsim" %}
+        this.xclock.SetFastMode(FastMode.ONLY_STEP_RIS);
+        {% endif %}
         this.xclock.Add(this.xport);
         // init xcfg
         try {

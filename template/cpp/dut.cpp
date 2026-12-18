@@ -61,6 +61,9 @@ void UT{{__TOP_MODULE_NAME__}}::init()
 {{__XPORT_ADD__}}
 
     this->xclock.ReInit(this->dut->pxcStep, this->dut->pSelf, {}, {});
+#if defined(USE_GSIM)
+    this->xclock.SetFastMode(FastMode::ONLY_STEP_RIS);
+#endif
     this->xclock.Add(this->xport);
     this->xcfg = new XSignalCFG(this->dut->GetXSignalCFGPath(), this->dut->GetXSignalCFGBasePtr(), "{{__CONFIG_MODEL_ID__}}");
 

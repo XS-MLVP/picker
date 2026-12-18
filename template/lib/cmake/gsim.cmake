@@ -12,14 +12,17 @@ if(SIMULATOR STREQUAL "gsim")
 	set(GSIM_EXECUTABLE ${GSIM_EXECUTABLE} CACHE FILEPATH "Path to gsim executable")
 	message(STATUS "Using gsim executable: ${GSIM_EXECUTABLE} in workspace ${CMAKE_CURRENT_BINARY_DIR}")
 	message(STATUS "SOURCE DIR: ${CMAKE_CURRENT_SOURCE_DIR}")
-	file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/_SRC)
 	if(TRACE STREQUAL "fst")
+		list(REMOVE_ITEM GSIM_FLAG_LIST --trace-fst)
 		list(APPEND GSIM_FLAG_LIST --trace-fst)
+	elseif("--trace-fst" IN_LIST GSIM_FLAG_LIST)
+		message(FATAL_ERROR "Enable GSIM FST tracing with -w <file>.fst instead of passing --trace-fst alone")
 	elseif(NOT TRACE STREQUAL "OFF" AND NOT TRACE STREQUAL "")
 		message(FATAL_ERROR "GSIM only supports FST waveforms")
 	endif()
-	# GSIM leaves this support source behind when regenerating without tracing.
-	file(REMOVE "${CMAKE_CURRENT_BINARY_DIR}/_SRC/gsim_fst_impl.cpp")
+	# Trace settings can change the number of generated model shards.
+	file(REMOVE_RECURSE "${CMAKE_CURRENT_BINARY_DIR}/_SRC")
+	file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/_SRC")
 	execute_process(
 			WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 			COMMAND

@@ -502,6 +502,9 @@ int DutGSimBase::Step(uint64_t cycle, bool dump)
             this->top->step();
 #ifdef GSIM_TRACE_FST
             this->top->dump();
+            if (this->top->waveformEnabled && !this->top->fstCtx) {
+                XFatal("GSIM could not open FST waveform '%s'", this->top->fstPath.c_str());
+            }
 #endif
         }
     }
@@ -525,7 +528,12 @@ void DutGSimBase::SetWaveform(const char *filename)
         XFatal("GSIM trace file must be .fst format");
     }
     if (this->top == nullptr) return;
-    this->top->setWaveformPath(filename);
+    // Resetting the path would overwrite the active trace on the next dump.
+    std::error_code error;
+    if (this->top->fstPath != filename &&
+        (!this->top->fstCtx || !std::filesystem::equivalent(this->top->fstPath, filename, error))) {
+        this->top->setWaveformPath(filename);
+    }
     this->top->enableWaveform();
 #else
     XFatal("GSIM waveform support is not enabled; export with -w <file>.fst");
@@ -938,7 +946,13 @@ inline void vcsLibPathConvert(char *path)
 
 int DutUnifiedBase::lib_count     = 0;
 bool DutUnifiedBase::main_ns_flag = false;
+#if defined(USE_GSIM) && defined(GSIM_TRACE_FST)
+const char DutUnifiedBase::waveform_format[] = "fst";
+#elif defined(USE_GSIM)
+const char DutUnifiedBase::waveform_format[] = "";
+#else
 const char DutUnifiedBase::waveform_format[] = "{% if __TRACE__ == "OFF" %}{% else %}{{__TRACE__}}{% endif %}";
+#endif
 const int DutUnifiedBase::coverage_metrics = {{__COVERAGE_METRICS__}};
 
 std::string DutUnifiedBase::GetCoveragePath()
