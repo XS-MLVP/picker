@@ -1,5 +1,6 @@
 #include "codegen/firrtl.hpp"
 #include "codegen/render_tags.hpp"
+#include "codegen/waveform.hpp"
 
 
 namespace picker { namespace codegen {
@@ -13,8 +14,7 @@ std::vector<picker::sv_signal_define> gen_firrtl_param(nlohmann::json &global_re
             PK_FATAL("GSIM trace file must be .fst format.\n");
         }
 
-        global_render_data[tags::wave_file_name]         = wave_file_name;
-        global_render_data[tags::wave_file_name_cpp_literal] = nlohmann::json(wave_file_name).dump();
+        global_render_data[tags::wave_file_name]         = escape_waveform_path(wave_file_name);
         global_render_data[tags::dump_var_options]       = "__GISM_NOT_SUPPORT___DUMP_VAR_OPTIONS__";
         global_render_data[tags::trace]                  = wave_file_name.empty() ? "OFF" : "fst";
         global_render_data[tags::logic_pin_declaration]  = "__GISM_NOT_SUPPORT___LOGIC_PIN_DECLARATION__";

@@ -95,6 +95,9 @@ namespace picker::codegen::tags {
     X(trace, "__TRACE__", build, enumeration, template_tag, \
       "Waveform format (`vcd`, `fst`, `fsdb`, `usdb`) or `OFF`.", \
       "波形格式（`vcd`、`fst`、`fsdb`、`usdb`）或 `OFF`。") \
+    X(wave_file_name, "__WAVE_FILE_NAME__", build, string, template_tag, \
+      "Waveform file name escaped for use inside a quoted C++ or SystemVerilog string.", \
+      "已转义的波形文件名，用于 C++ 或 SystemVerilog 字符串的双引号内。") \
     X(verdi_mode, "__VERDI_MODE__", build, enumeration, template_tag, \
       "Verdi integration mode: `legacy` or `modern`.", \
       "Verdi 集成模式：`legacy` 或 `modern`。") \
@@ -209,12 +212,6 @@ namespace picker::codegen::tags {
     X(render_variable_info_sub_define, "__RENDER_VARIABLE_INFO_SUB_DEFINE__", fragment, fragment, template_tag, \
       "Generated declarations for native variable offset functions.", \
       "生成的 native 变量偏移函数声明。") \
-    X(wave_file_name, "__WAVE_FILE_NAME__", build, string, embedded, \
-      "Waveform file name used by the SystemVerilog templates embedded in C++.", \
-      "C++ 内嵌 SystemVerilog 模板使用的波形文件名。") \
-    X(wave_file_name_cpp_literal, "__WAVE_FILE_NAME_CPP_LITERAL__", build, string, template_tag, \
-      "C++ string literal for the GSIM waveform output path.", \
-      "GSIM 波形输出路径对应的 C++ 字符串字面量。") \
     X(dump_var_options, "__DUMP_VAR_OPTIONS__", build, string, embedded, \
       "Extra `$dumpvars` arguments from the `DUMPVARS_OPTION` environment variable.", \
       "来自 `DUMPVARS_OPTION` 环境变量的额外 `$dumpvars` 参数。") \

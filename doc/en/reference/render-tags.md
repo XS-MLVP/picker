@@ -26,7 +26,7 @@ page agree. UVM transaction templates are rendered by `src/parser/uvm.cpp` from 
 3. Run `python scripts/check_render_tags.py --docs` to regenerate this page.
 4. Run `python scripts/check_render_tags.py` before committing; CI runs the same check.
 
-59 entries are declared.
+58 entries are declared.
 
 ## meta — project identity (7)
 
@@ -53,11 +53,11 @@ page agree. UVM transaction templates are rendered by `src/parser/uvm.cpp` from 
 | `__VCS_CLOCK_PERIOD_HIGH__` | `string` | VCS clock high period in picoseconds. | `lib` | `lib/dut_base.cpp` |
 | `__VCS_CLOCK_PERIOD_LOW__` | `string` | VCS clock low period in picoseconds. | `lib` | `lib/dut_base.cpp` |
 | `__TRACE__` | `enum` | Waveform format (`vcd`, `fst`, `fsdb`, `usdb`) or `OFF`. | `firrtl`, `sv` | `lib/Makefile`, `lib/dut_base.cpp` |
+| `__WAVE_FILE_NAME__` | `string` | Waveform file name escaped for use inside a quoted C++ or SystemVerilog string. | `firrtl`, `sv` | `sv`, `lib/dut_base.cpp` |
 | `__VERDI_MODE__` | `enum` | Verdi integration mode: `legacy` or `modern`. | `lib`, `python` | `lib/cmake/vcs.cmake`, `python/dut.py` |
 | `__VERBOSE__` | `onoff` | Keep intermediate build files and print build details. | `lib` | `lib/Makefile` |
 | `__EXAMPLE__` | `onoff` | Generate and run the language example after building. | `lib` | `lib/Makefile` |
 | `__CHECKPOINTS__` | `onoff` | Enable simulator save/restore support. | `lib` | `lib/Makefile` |
-| `__WAVE_FILE_NAME_CPP_LITERAL__` | `string` | C++ string literal for the GSIM waveform output path. | `firrtl` | `lib/dut_base.cpp` |
 
 ## feature — feature switches (7)
 
@@ -119,7 +119,6 @@ Used only by inja templates embedded in `src/codegen/`; the template directory d
 
 | Tag | Type | Description | Producers | Used by |
 |---|---|---|---|---|
-| `__WAVE_FILE_NAME__` | `string` | Waveform file name used by the SystemVerilog templates embedded in C++. | `firrtl`, `sv` | `sv` |
 | `__DUMP_VAR_OPTIONS__` | `string` | Extra `$dumpvars` arguments from the `DUMPVARS_OPTION` environment variable. | `firrtl`, `sv` | `sv` |
 
 ## Internal keys

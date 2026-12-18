@@ -482,7 +482,7 @@ void DutGSimBase::init(int argc, char **argv)
     this->top = new S{{__TOP_MODULE_NAME__}}();
 #ifdef GSIM_TRACE_FST
 {% if __SIMULATOR__ == "gsim" and __TRACE__ == "fst" %}
-    this->top->setWaveformPath({{__WAVE_FILE_NAME_CPP_LITERAL__}});
+    this->top->setWaveformPath("{{__WAVE_FILE_NAME__}}");
     this->top->enableWaveform();
 {% endif %}
 #endif

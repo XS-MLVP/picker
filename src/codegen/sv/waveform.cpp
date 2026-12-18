@@ -1,5 +1,6 @@
 #include "codegen/sv/waveform.hpp"
 #include "codegen/render_tags.hpp"
+#include "codegen/waveform.hpp"
 #include "picker.hpp"
 
 namespace picker::codegen::sv {
@@ -84,7 +85,7 @@ void render_sv_waveform(const std::string &simulator, const std::string &wave_fi
         PK_DEBUG("Find DUMPVARS_OPTION=%s", dump_var_options.c_str());
         dump_var_options = ", \"" + dump_var_options + "\"";
     }
-    data[tags::wave_file_name]         = wave_file_name;
+    data[tags::wave_file_name]         = escape_waveform_path(wave_file_name);
     data[tags::dump_var_options]       = dump_var_options;
     data[tags::lib_dpi_func_name_hash] = std::string(lib_random_hash);
     if (simulator == "verilator") {
