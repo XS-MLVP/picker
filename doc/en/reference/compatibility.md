@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | `verilator` | Verilator and a C++ compiler | Default; used by the tutorials |
 | `vcs` | VCS and its license; Verdi for FSDB | DPI/VPI, waveform, and code coverage integration |
-| `gsim` | GSIM `master-2026-12-14-4ffac76` or newer | FIRRTL export, Python/C++/Java wrappers, simulation stepping, native signal access, and FST waveforms |
+| `gsim` | GSIM `master-2026-12-14-4ffac76` or newer | FIRRTL export, simulation stepping, native signal access, and FST waveforms |
 | `uvs` | The UVS toolchain and license | Simulation stepping and USDB waveform integration |
 
 Enable waveforms and checkpoints at export time:
@@ -29,8 +29,10 @@ C++20 coroutine requirements. GCC also receives `-fcoroutines`. In a generated
 project, CMake passes its configured C++ compiler, toolchain flags and Verilator's
 model definitions and link dependencies to the address-generator Makefile.
 
-GSIM exports use the FIRRTL input directly and support `--rw mem_direct` with the
-Python, C++, and Java bindings. FST files can be selected at export or changed at runtime.
+GSIM exports use FIRRTL input with `--rw mem_direct` and support Python, C++, Java,
+Scala, Go, and Lua bindings. FST files can be selected at export or changed at runtime.
+GSIM's `FlushWaveform()` queues a flush for a later recorded step. Switch the
+output path or call `Finish()` to finalize the current file.
 VCD, DPI/VPI, code coverage, and checkpoints are not implemented by the GSIM
 runtime. `RefreshComb()` does not currently evaluate combinational logic for GSIM.
 

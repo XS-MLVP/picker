@@ -11,10 +11,15 @@ import unittest
 FIRRTL = """FIRRTL version 3.3.0
 circuit GsimTrace :
   module GsimTrace :
+    input clock : Clock
     input in : UInt<8>
     output out : UInt<8>
+    output count : UInt<8>
 
     connect out, in
+    reg counter : UInt<8>, clock
+    connect counter, bits(add(counter, UInt<8>(1)), 7, 0)
+    connect count, counter
 """
 
 RUNTIME = """
@@ -44,6 +49,12 @@ try:
     dut.Step()
     assert dut.out.value == 3
     assert dut.GetInternalSignal("out").value == 3
+
+    if tracing:
+        assert dut.PauseWaveformDump()
+        dut.SetWaveform("runtime.fst")
+        dut.SetWaveform("./runtime.fst")
+        assert dut.WaveformPaused() == 0
 
     assert dut.PauseWaveformDump() == tracing
     dut["in"].value = 5
@@ -85,10 +96,25 @@ if not tracing:
 
 @unittest.skipUnless(shutil.which("gsim") and shutil.which("fst2vcd"), "gsim and fst2vcd are required")
 class GsimWaveformRuntimeTest(unittest.TestCase):
-    def run_command(self, arguments, *, cwd):
+    def run_command(self, arguments, *, cwd, error=None):
         result = subprocess.run(arguments, cwd=cwd, capture_output=True, text=True, timeout=600)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        output = result.stdout + result.stderr
+        if error is None:
+            self.assertEqual(result.returncode, 0, output)
+        else:
+            self.assertNotEqual(result.returncode, 0, output)
+            self.assertIn(error, output)
         return result.stdout
+
+    def export(self, base, *options):
+        root = Path(__file__).resolve().parents[2]
+        picker = os.environ.get("PICKER_BIN", str(root / "build/bin/picker"))
+        source = base / "GsimTrace.fir"
+        source.write_text(FIRRTL)
+        output = base / "UT_GsimTrace"
+        self.run_command([picker, "export", str(source), "--sim", "gsim", "--rw", "mem_direct",
+                          "--tdir", str(output), "--build-threads", "4", *options], cwd=base)
+        return output
 
     def read_trace(self, path):
         text = self.run_command(["fst2vcd", str(path)], cwd=path.parent)
@@ -107,25 +133,38 @@ class GsimWaveformRuntimeTest(unittest.TestCase):
         return samples
 
     def test_waveform_api_with_and_without_tracing(self):
-        root = Path(__file__).resolve().parents[2]
-        picker = os.environ.get("PICKER_BIN", str(root / "build/bin/picker"))
         for trace in ("fst", "OFF"):
             with self.subTest(trace=trace), tempfile.TemporaryDirectory(prefix="picker-gsim-runtime.") as directory:
                 base = Path(directory)
-                source = base / "GsimTrace.fir"
-                source.write_text(FIRRTL)
-                output = base / "UT_GsimTrace"
-                arguments = [picker, "export", str(source), "--sim", "gsim", "--lang", "python",
-                             "--rw", "mem_direct", "--tdir", str(output), "--build-threads", "4"]
-                if trace == "fst":
-                    arguments += ["-w", "trace.fst"]
-                self.run_command(arguments, cwd=base)
+                wave_options = ["-w", "trace.fst"] if trace == "fst" else []
+                self.export(base, "--lang", "python", *wave_options)
                 self.run_command([sys.executable, "-c", RUNTIME, trace], cwd=base)
                 if trace == "fst":
                     samples = self.read_trace(base / "runtime.fst")
                     self.assertEqual(samples["out"], {1: 3, 3: 7, 5: 11})
                     self.assertEqual(samples["gsim_cycle"], {1: 1, 3: 3, 5: 5, 6: 6})
                     self.assertEqual(self.read_trace(base / "rotated.fst")["out"], {7: 13})
+                    self.run_command([sys.executable, "-c", """
+from UT_GsimTrace import DUTGsimTrace
+dut = DUTGsimTrace(waveform_filename="missing/trace.fst")
+dut.Step()
+"""], cwd=base, error="GSIM could not open FST waveform 'missing/trace.fst'")
+
+    def test_cpp_step_and_rebuild_without_tracing(self):
+        with tempfile.TemporaryDirectory(prefix="picker-gsim-cpp.") as directory:
+            base = Path(directory)
+            trace = base / "cpp.fst"
+            output = self.export(base, "--lang", "cpp", "--verbose", "-w", str(trace))
+            # The generated example calls Step once on a clocked counter.
+            self.assertEqual(self.read_trace(trace)["gsim_cycle"], {1: 1})
+
+            sources = output / "build/_SRC"
+            (sources / "stale.cpp").write_text('#error Stale generated GSIM shard\n')
+            self.run_command(["make", "compile", "TRACE=OFF"], cwd=output)
+            self.assertFalse((sources / "stale.cpp").exists())
+            self.assertFalse((sources / "gsim_fst_impl.cpp").exists())
+            self.run_command(["make", "compile", "TRACE=OFF", "SIMULATOR_FLAGS=--trace-fst"],
+                             cwd=output, error="Enable GSIM FST tracing with -w <file>.fst")
 
 
 if __name__ == "__main__":

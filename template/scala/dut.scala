@@ -11,6 +11,9 @@ class UT_{{__TOP_MODULE_NAME__}}(args: Array[String]) extends JavaUT_{{__TOP_MOD
     }
     var dut = new DutUnifiedBase(vec)
     var xclock = new XClock(this.dut.getPxcStep(), this.dut.getPSelf())
+    {% if __SIMULATOR__ == "gsim" %}
+    this.xclock.SetFastMode(FastMode.ONLY_STEP_RIS)
+    {% endif %}
     val internalSignals: scala.collection.mutable.Map[String, XData] = scala.collection.mutable.Map()
     val internalSignalsList: scala.collection.mutable.Map[String, XArray] = scala.collection.mutable.Map()
     {% if __HAS_VPI_VIEWS__ %}

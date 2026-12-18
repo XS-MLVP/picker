@@ -41,6 +41,9 @@ func NewUT_{{__TOP_MODULE_NAME__}}(a ...interface{}) *UT_{{__TOP_MODULE_NAME__}}
         self.Dut = NewDutUnifiedBase(a ...)
     }
     self.Xclock = xspcomm.NewXClock(self.Dut.GetPxcStep(), self.Dut.GetPSelf())
+    {% if __SIMULATOR__ == "gsim" %}
+    self.Xclock.SetFastMode(xspcomm.FastMode_ONLY_STEP_RIS)
+    {% endif %}
     self.Xport = xspcomm.NewXPort()
     self.Xcfg = xspcomm.NewXSignalCFG(self.Dut.GetXSignalCFGPath(), self.Dut.GetXSignalCFGBasePtr(), "{{__CONFIG_MODEL_ID__}}")
     // Create
