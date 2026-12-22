@@ -145,6 +145,22 @@ class GsimWaveformRuntimeTest(unittest.TestCase):
                     self.assertEqual(samples["gsim_cycle"], {1: 1, 3: 3, 5: 5, 6: 6})
                     self.assertEqual(self.read_trace(base / "rotated.fst")["out"], {7: 13})
                     self.run_command([sys.executable, "-c", """
+from pathlib import Path
+from UT_GsimTrace import DUTGsimTrace
+dut = DUTGsimTrace()
+assert dut.PauseWaveformDump()
+dut["in"].value = 17
+dut.Step(2)
+assert dut.out.value == 17
+assert not Path("trace.fst").exists()
+assert dut.ResumeWaveformDump()
+dut.Step()
+dut.Finish()
+"""], cwd=base)
+                    delayed = self.read_trace(base / "trace.fst")
+                    self.assertEqual(delayed["gsim_cycle"], {3: 3})
+                    self.assertEqual(delayed["out"], {3: 17})
+                    self.run_command([sys.executable, "-c", """
 from UT_GsimTrace import DUTGsimTrace
 dut = DUTGsimTrace(waveform_filename="missing/trace.fst")
 dut.Step()

@@ -82,9 +82,9 @@ jobs:
           CC: clang-19
           CXX: clang++-19
         run: |
-          gh release download master-2026-12-14-4ffac76 -R OpenXiangShan/gsim \
+          gh release download master-2026-12-20-e665757 -R OpenXiangShan/gsim \
             --pattern gsim-clang19.1.7-X64 --output "$RUNNER_TEMP/gsim"
-          echo "ecd16266d471d7fc537448343597cd46cab9c5ca5c2e87bb5d650e351e84505f  $RUNNER_TEMP/gsim" | sha256sum --check
+          echo "950fb945e186d37c7f3205ce389086e862d55b740504ca44ebee59a27261f898  $RUNNER_TEMP/gsim" | sha256sum --check
           chmod +x "$RUNNER_TEMP/gsim"
           export PATH="$RUNNER_TEMP:$PATH"
           gsim --version
