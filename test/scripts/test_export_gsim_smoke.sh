@@ -36,7 +36,7 @@ test -f "${OUTDIR}/Makefile"
 grep -Fq -- 'export TRACE := fst' "${OUTDIR}/Makefile"
 grep -Fq -- '--trace-fst' "${OUTDIR}/cmake/gsim.cmake"
 grep -Fq -- 'setWaveformPath("trace.fst")' "${OUTDIR}/dut_base.cpp"
-grep -Fq -- 'this->top->dump();' "${OUTDIR}/dut_base.cpp"
+grep -Fq -- 'this->top->dump(this->top->get_cycles());' "${OUTDIR}/dut_base.cpp"
 grep -Fq -- 'find_package(Threads REQUIRED)' "${OUTDIR}/cmake/gsim.cmake"
 grep -Fq -- 'find_package(ZLIB REQUIRED)' "${OUTDIR}/cmake/gsim.cmake"
 

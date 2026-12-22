@@ -501,8 +501,10 @@ int DutGSimBase::Step(uint64_t cycle, bool dump)
         for (uint64_t i = 0; i < cycle; i++) {
             this->top->step();
 #ifdef GSIM_TRACE_FST
-            this->top->dump();
-            if (this->top->waveformEnabled && !this->top->fstCtx) {
+            if (!this->top->waveformEnabled) continue;
+            // Use model time so paused cycles remain gaps in the FST timeline.
+            this->top->dump(this->top->get_cycles());
+            if (!this->top->fstCtx) {
                 XFatal("GSIM could not open FST waveform '%s'", this->top->fstPath.c_str());
             }
 #endif
